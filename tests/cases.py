@@ -11,11 +11,14 @@ Keys of an entry:
   sv       True if the file is SystemVerilog
   fsm      state register that the simulation test checks
   force    registers to give with --state (optional)
+  options  more options for the pictures, such as --transfers (optional)
+  netlist  name of the netlist, if it is the one of another entry (optional)
   sim      None, or what the simulation test needs:
              inputs    {name: width} of the inputs the conditions read
              outputs   the outputs the script must find
              registers the registered outputs the script must find
-                       (optional)
+                       (optional). With --transfers their next values are
+                       compared with the simulation, too.
              reset     (name, inactive level) of the reset input
              source    another file to simulate, if Icarus Verilog cannot
                        force the state register of "file"
@@ -57,6 +60,16 @@ CASES = [
      "sv": False, "fsm": "state",
      "sim": {"inputs": {"req": 1, "ok": 1, "clr": 1}, "outputs": ["busy"],
              "registers": ["ack", "fail", "code"], "reset": ("rst", 0)}},
+    # register transfers
+    {"name": "accum", "file": "accum.v", "top": "accum", "sv": False,
+     "fsm": "state", "options": ["--transfers"],
+     "sim": {"inputs": {"start": 1, "stop": 1, "x": 4}, "outputs": ["done"],
+             "registers": ["acc", "count", "history"], "reset": ("rst", 0)}},
+    {"name": "gcd_transfers", "netlist": "gcd", "file": "gcd.v", "top": "gcd",
+     "sv": False, "fsm": "st", "options": ["--transfers"], "sim": None},
+    {"name": "uart_transfers", "netlist": "uart", "file": "uart.v",
+     "top": "uart_rx", "sv": False, "fsm": "state",
+     "options": ["--transfers"], "sim": None},
     # registers that Yosys does not take on its own
     {"name": "port_state", "file": "port_state.v", "top": "port_state",
      "sv": False, "fsm": "state", "force": ["state"],
@@ -75,7 +88,7 @@ CASES = [
 
 
 def netlist(case):
-    return os.path.join(NETLISTS, case["name"] + ".json")
+    return os.path.join(NETLISTS, case.get("netlist", case["name"]) + ".json")
 
 
 def expected(case, layout):

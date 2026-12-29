@@ -42,6 +42,9 @@ What the picture shows:
   * An output that is a register is written as "name <= value" where the
     machine loads it with a constant. Where it is not listed it keeps its
     value, or is loaded with 0 if it never keeps its value.
+  * With --transfers the registers that are loaded with data are written in
+    the same way, for example "a <= a - b": the register transfers of the
+    datapath, in the state or on the transition where they happen.
   * A synchronous reset is drawn as the arrow into the reset state and not
     as a transition out of every state.
   * A transition that stays in its state and sets no output is not drawn
@@ -63,7 +66,7 @@ import subprocess
 import sys
 import tempfile
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 # -ignore-self-reset: older Yosys versions (seen with 0.52) otherwise refuse
 # a state register with an asynchronous reset as "self-resetting"
@@ -291,6 +294,33 @@ class Module:
                 if text:
                     return "(%s)" % text[0]
         return None
+
+    def word(self, bits):
+        """Text for a word that a register is loaded with: a signal, an
+        expression, or a concatenation of them. "?" stands for a part
+        without a short text."""
+        text = self.signal(bits)
+        if text:
+            if text.startswith("(") and text.endswith(")"):
+                text = text[1:-1]
+            return text
+        parts, low = [], 0
+        while low < len(bits):
+            piece = None
+            for high in range(len(bits), low, -1):
+                part = bits[low:high]
+                if all(bit in ("0", "1") for bit in part):
+                    piece = "%d'd%d" % (len(part), sum(
+                        1 << i for i, bit in enumerate(part) if bit == "1"))
+                elif part[-1] != "0":      # no zero extension inside a word
+                    piece = self.signal(part)
+                if piece:
+                    break
+            if not piece:
+                piece, high = "?", low + 1
+            parts.append(piece)
+            low = high
+        return "{%s}" % ", ".join(reversed(parts))
 
     def expression(self, cname, depth=2):
         """(text, negated text) for the output of a cell, or None."""
@@ -693,6 +723,17 @@ class Machine:
 # Outputs and labels
 # --------------------------------------------------------------------------
 
+def pack(items, width):
+    """The items joined with commas into lines of about the given width."""
+    lines = []
+    for item in items:
+        if lines and len(lines[-1]) + len(item) + 2 <= width:
+            lines[-1] += ", " + item
+        else:
+            lines.append(item)
+    return lines
+
+
 def merge_cubes(cubes):
     """Simplify a sum of products given as a list of {bit: value}."""
     cubes = [dict(c) for c in {tuple(sorted(c.items())) for c in cubes}]
@@ -723,16 +764,18 @@ def merge_cubes(cubes):
 class Diagram:
     """States, labels and edges of one machine, ready to be drawn."""
 
-    def __init__(self, machine, wanted=None, self_loops=False):
+    def __init__(self, machine, wanted=None, self_loops=False,
+                 transfers=False):
         module = machine.module
         self.machine = machine
+        self.data = set()        # registers that are loaded with data
         self.names = machine.state_names()
         self.cone = module.fanout(b for b in machine.outputs
                                   if isinstance(b, int))
         known = (set(machine.outputs) | set(machine.fixed) |
                  set(machine.state_bits))
         self.targets = self.choose_targets(known, wanted)
-        self.registered = self.choose_registers(known, wanted)
+        self.registered = self.choose_registers(known, wanted, transfers)
         if wanted is not None:
             for short in wanted:
                 if (short not in [t[0] for t in self.targets] and
@@ -748,7 +791,8 @@ class Diagram:
                         module.driver[bit][0] in self.cone}
 
         # a register whose next value cannot be worked out is loaded with
-        # data (a shift, a sum): it is left out and the rows are made again
+        # data (a shift, a sum): it is left out, or written as a transfer,
+        # and the rows are made again
         while True:
             rows = []            # (source, cube, target, {output: value})
             self.undecided = set()
@@ -758,7 +802,10 @@ class Diagram:
             if not self.undecided:
                 break
             for name in self.undecided:
-                del self.registered[name]
+                if transfers and name not in self.data:
+                    self.data.add(name)    # a shift or a sum of its own bits
+                else:
+                    del self.registered[name]
         self.drop_next_state(rows)
         # a register that never keeps its value is loaded in every cycle:
         # only its values other than 0 are drawn, as for the other outputs
@@ -794,9 +841,14 @@ class Diagram:
                 condition = " | ".join(terms)
                 if len(condition) > 30:          # one alternative per line
                     condition = " |\n".join(terms)
-                outputs = ", ".join(self.output_text(n, v) for n, v in mealy)
-                lines.extend((condition + (" / " + outputs if outputs else
-                                           "")).split("\n"))
+                outputs = [self.output_text(n, v) for n, v in mealy]
+                text = condition + (" / " + ", ".join(outputs) if outputs
+                                    else "")
+                if outputs and len(text.split("\n")[-1]) > 40:
+                    # a long label: the outputs go below the condition
+                    text = condition + " /\n" + ",\n".join(
+                        pack(outputs, 40))
+                lines.extend(text.split("\n"))
             if lines:
                 self.edges[(source, target)] = lines
 
@@ -831,8 +883,9 @@ class Diagram:
             targets.append((short, bits))
         return targets
 
-    def choose_registers(self, known, wanted):
-        """Named registers that the machine loads with constants:
+    def choose_registers(self, known, wanted, transfers):
+        """Named registers that the machine loads with constants, and with
+        transfers also the ones that it loads with data:
         name -> (bits of the register, bits of its next value)."""
         module, machine = self.machine.module, self.machine
         inputs = set(machine.inputs)
@@ -865,7 +918,9 @@ class Diagram:
             wide = [b for b in free
                     if b not in inputs and not module.narrow(b)]
             if wide or len(free - inputs) > 6:
-                continue               # loaded with data, not with constants
+                if not transfers:
+                    continue           # loaded with data, not with constants
+                self.data.add(short)
             seen.add(tuple(bits))
             registers[short] = (bits, following)
         return registers
@@ -910,7 +965,8 @@ class Diagram:
                 values[name] = (None if None in got else
                                 sum(v << i for i, v in enumerate(got)))
             for name, (bits, following) in self.registered.items():
-                values[name] = self.next_value(bits, following, env, touched)
+                work = self.transfer if name in self.data else self.next_value
+                values[name] = work(bits, following, env, touched)
             sure = (sure or not touched) and None not in values.values()
         if (len(possible) > 1 or not sure) and touched:
             if len(rows) > MAX_SPLITS:
@@ -955,8 +1011,56 @@ class Diagram:
             return HOLD
         return None
 
+    def transfer(self, bits, following, env, touched):
+        """What a register is loaded with, for a register that is loaded with
+        data: a number, HOLD, ("=", text of the word), or None if that is
+        not decided."""
+        source = self.source(list(following), env, {}, touched, 0)
+        if source is None:
+            return None
+        if source == list(bits):
+            return HOLD
+        if all(bit in ("0", "1") for bit in source):
+            return sum(1 << i for i, bit in enumerate(source) if bit == "1")
+        return ("=", self.machine.module.word(source))
+
+    def source(self, bits, env, memo, touched, depth):
+        """The word that reaches a register through the multiplexers in front
+        of it, or None if a select is not decided."""
+        module = self.machine.module
+        drivers = [module.driver.get(bit) if isinstance(bit, int) else None
+                   for bit in bits]
+        if depth > 64 or not all(drivers) or len({d[0] for d in drivers}) != 1:
+            return bits
+        cell = module.cells[drivers[0][0]]
+        conn = cell["connections"]
+        if cell["type"] not in ("$mux", "$pmux") or (
+                [d[2] for d in drivers] != list(range(len(conn["Y"])))):
+            return bits
+
+        def get(bit):
+            return module.value(bit, env, self.cone, memo, touched)
+
+        if cell["type"] == "$mux":
+            select = get(conn["S"][0])
+            if select is None:
+                return None
+            chosen = conn["B" if select else "A"]
+        else:
+            width = len(conn["A"])
+            selects = [get(bit) for bit in conn["S"]]
+            if None in selects or selects.count(1) > 1:
+                return None
+            chosen = conn["A"]
+            if 1 in selects:
+                k = selects.index(1)
+                chosen = conn["B"][k * width:(k + 1) * width]
+        return self.source(list(chosen), env, memo, touched, depth + 1)
+
     def shown(self, name, value):
         """True if an output with this value is written in the picture."""
+        if isinstance(value, tuple):
+            return True
         if name in self.registered:
             return value != HOLD and (value != 0 or self.holds[name])
         return bool(value)
@@ -1010,6 +1114,8 @@ class Diagram:
         return " & ".join(parts)
 
     def output_text(self, name, value):
+        if isinstance(value, tuple):
+            return "%s <= %s" % (name, value[1])
         number = value if value < 10 else hex(value)
         if name in self.registered:
             return "%s <= %s" % (name, number)
@@ -1021,6 +1127,12 @@ class Diagram:
         outputs = [self.output_text(name, value) for name, value in
                    self.moore[state].items() if self.shown(name, value)]
         return self.names[state], ", ".join(outputs)
+
+    def state_lines(self, state):
+        """The outputs of a state in lines that fit into its circle."""
+        outputs = [self.output_text(name, value) for name, value in
+                   self.moore[state].items() if self.shown(name, value)]
+        return pack(outputs, 16)
 
     def order(self):
         """States in breadth-first order from the reset state."""
@@ -1298,11 +1410,11 @@ class Labels:
 
 def edge_labels(lines):
     """The labels of the transitions between two states: one per group of
-    outputs. A line that ends in "|" goes on in the next line."""
+    outputs. A line that ends in "|", "/" or "," goes on in the next line."""
     labels, parts = [], []
     for line in lines:
         parts.append(line)
-        if not line.endswith(" |"):
+        if not line.endswith((" |", " /", ",")):
             labels.append(parts)
             parts = []
     if parts:
@@ -1445,7 +1557,7 @@ def draw_once(diagram, layout, source_name, inline, grow):
     radius = {}
     for state in order:
         name, moore = diagram.state_label(state)
-        width, height = text_box([name] + ([moore] if moore else []),
+        width, height = text_box([name] + diagram.state_lines(state),
                                  0.2, 0.4)
         radius[state] = max(0.58, math.hypot(width - 0.16, height - 0.16) / 2
                             + 0.06)
@@ -1547,7 +1659,8 @@ def draw_once(diagram, layout, source_name, inline, grow):
                 style += "={%s}" % tex(machine.reset_label)
             if side != "left":
                 style += ", rtl_init_from=" + side
-        text = tex(name) + (r"\\" + tex(moore) if moore else "")
+        text = r"\\".join(tex(line) for line in
+                            [name] + diagram.state_lines(state))
         x, y = positions[state]
         out.append("\t\\node[%s] (%s) at (%s,%s) {%s};" % (
             style, nodes[state], coordinate(x), coordinate(y), text))
@@ -1644,6 +1757,9 @@ def main():
                         help="signals to draw as outputs (default: the "
                              "signals that depend only on the state and on "
                              "conditions)")
+    parser.add_argument("--transfers", action="store_true",
+                        help="also write the registers that are loaded with "
+                             "data, such as 'a <= a - b'")
     parser.add_argument("--self-loops", action="store_true",
                         help="draw the transitions that stay in a state and "
                              "set no output")
@@ -1729,7 +1845,8 @@ def main():
     pictures = []
     for machine in machines:
         machine.find_sync_reset()
-        diagram = Diagram(machine, wanted, args.self_loops)
+        diagram = Diagram(machine, wanted, args.self_loops,
+                          args.transfers)
         if args.format == "dot":
             pictures.append(write_dot(diagram, source_name))
         elif args.format == "mermaid":

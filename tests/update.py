@@ -49,12 +49,13 @@ def main():
             text = text.replace(cases.DESIGNS + os.sep, "tests/designs/")
             with open(cases.netlist(case), "w") as handle:
                 handle.write(text + "\n")
+        options = case.get("options", [])
         for layout in cases.LAYOUTS:
             with open(cases.expected(case, layout), "w") as handle:
-                handle.write(picture(case, "--layout", layout))
+                handle.write(picture(case, "--layout", layout, *options))
         for name in cases.FORMATS:
             with open(cases.expected_format(case, name), "w") as handle:
-                handle.write(picture(case, "--format", name))
+                handle.write(picture(case, "--format", name, *options))
     print("wrote %d netlists and %d pictures" % (
         len(cases.CASES) if args.netlists else 0,
         len(cases.CASES) * (len(cases.LAYOUTS) + len(cases.FORMATS))))

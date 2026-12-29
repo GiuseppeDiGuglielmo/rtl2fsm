@@ -80,7 +80,8 @@ class Pictures(unittest.TestCase):
             for layout in cases.LAYOUTS:
                 with self.subTest(design=case["name"], layout=layout):
                     code, out, err = run("--json", cases.netlist(case),
-                                         "--layout", layout)
+                                         "--layout", layout,
+                                         *case.get("options", []))
                     self.assertEqual(code, 0, err)
                     with open(cases.expected(case, layout)) as handle:
                         self.assertEqual(out, handle.read())
@@ -90,7 +91,8 @@ class Pictures(unittest.TestCase):
             for name in cases.FORMATS:
                 with self.subTest(design=case["name"], format=name):
                     code, out, err = run("--json", cases.netlist(case),
-                                         "--format", name)
+                                         "--format", name,
+                                         *case.get("options", []))
                     self.assertEqual(code, 0, err)
                     with open(cases.expected_format(case, name)) as handle:
                         self.assertEqual(out, handle.read())
@@ -201,7 +203,8 @@ def simulate(test, case, design):
                if cell["type"] == "$fsm" and rtl2fsm.plain(
                    cell["parameters"]["NAME"].strip()) == register][0]
     machine.find_sync_reset()
-    diagram = rtl2fsm.Diagram(machine, None, True)
+    diagram = rtl2fsm.Diagram(machine, None, True,
+                              "--transfers" in case.get("options", []))
     # the rows of the diagram before they are merged into edges
     rows = []
     for state in range(len(diagram.names)):
@@ -233,16 +236,35 @@ def simulate(test, case, design):
     bench += ["wire [%d:0] %s;" % (len(dict(diagram.targets)[n]) - 1, n)
               for n in names]
     bench += ["wire [%d:0] %s;" % (sizes[n] - 1, n) for n in registers]
+    bench += ["reg [%d:0] e_%s;" % (sizes[n] - 1, n) for n in registers]
+
+    def row_for(state, vector):
+        env = {n: x for (n, _), x in zip(widths, vector)}
+        match = [row for row in rows if row[0] == state and
+                 all(leaf(b, env) == v for b, v in row[1].items())]
+        test.assertEqual(len(match), 1, (diagram.names[state], env))
+        return match[0]
+
+    def expected(name, loaded):
+        """Verilog text for the value that a register must have after the
+        clock edge, worked out in the test bench before the edge."""
+        if loaded == rtl2fsm.HOLD:
+            return "dut." + name
+        if isinstance(loaded, tuple):       # a transfer: names of the module
+            test.assertNotIn("?", loaded[1])
+            return re.sub(r"(?<![\w.'])([A-Za-z_]\w*)", r"dut.\1", loaded[1])
+        return str(loaded)
     ports = ", ".join(".%s(%s)" % (n, n) for n in ["clk", reset[0]] +
                       list(sim["inputs"]) + names + registers)
     bench += ["%s dut(%s);" % (top, ports), "initial begin"]
     # what the registered outputs hold before the clock edge: all zeros for
     # one input combination, all ones for the next
     before = {}
-    for code in machine.codes:
+    for state, code in enumerate(machine.codes):
         for k, vector in enumerate(vectors):
             before[code, vector] = {n: (k % 2) * ((1 << sizes[n]) - 1)
                                     for n in registers}
+            row = row_for(state, vector)
             for name in [register] + registers:
                 bench.append("force dut.%s = %d; #1; release dut.%s;" % (
                     name, code if name == register else
@@ -252,9 +274,12 @@ def simulate(test, case, design):
             bench.append("#1; $write(\"%d " + " ".join("%d" for _ in names) +
                          "\", %d%s);" % (code, "".join(", " + n
                                                        for n in names)))
+            bench += ["e_%s = %s;" % (n, expected(n, row[3][n]))
+                      for n in registers]
             bench.append("clk = 1; #1; $display(\" %d" +
-                         " %d" * len(registers) + "\", dut." + register +
+                         " %d" * (2 * len(registers)) + "\", dut." + register +
                          "".join(", " + n for n in registers) +
+                         "".join(", e_" + n for n in registers) +
                          "); clk = 0; #1;")
     bench += ["$finish; end", "endmodule"]
 
@@ -274,17 +299,23 @@ def simulate(test, case, design):
     k = 0
     for state, code in enumerate(machine.codes):
         for vector in vectors:
-            env = {n: x for (n, _), x in zip(widths, vector)}
-            match = [row for row in rows if row[0] == state and
-                     all(leaf(b, env) == v for b, v in row[1].items())]
-            where = (diagram.names[state], env)
-            test.assertEqual(len(match), 1, where)
-            want = ([code] + [match[0][3][n] for n in names] +
-                    [machine.codes[match[0][2]]])
-            for name in registers:      # loaded, or the value from before
-                loaded = match[0][3][name]
-                want.append(before[code, vector][name]
-                            if loaded == rtl2fsm.HOLD else loaded)
+            row = row_for(state, vector)
+            where = (diagram.names[state], dict(zip(sim["inputs"], vector)))
+            want = ([code] + [row[3][n] for n in names] +
+                    [machine.codes[row[2]]])
+            count = len(registers)
+            got, worked_out = seen[k][-2 * count:-count], seen[k][-count:]
+            if count:
+                # the registers have what the test bench worked out, and
+                # that is the constant or the old value where one is known
+                test.assertEqual(got, worked_out, where)
+                seen[k] = seen[k][:-2 * count]
+            for name, value in zip(registers, got):
+                loaded = row[3][name]
+                if loaded == rtl2fsm.HOLD:
+                    test.assertEqual(value, before[code, vector][name], where)
+                elif not isinstance(loaded, tuple):
+                    test.assertEqual(value, loaded, where)
             test.assertEqual(seen[k], want, where)
             k += 1
 
@@ -325,7 +356,8 @@ class Latex(unittest.TestCase):
             for layout in ["circle"] + (["dot"] if DOT else []):
                 with self.subTest(design=case["name"], layout=layout):
                     self.compile("--json", cases.netlist(case),
-                                 "--layout", layout)
+                                 "--layout", layout,
+                                 *case.get("options", []))
 
 
 if __name__ == "__main__":

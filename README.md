@@ -4,7 +4,7 @@ Draws the state machines of a Verilog or SystemVerilog design as TikZ pictures f
 
 It runs [Yosys](https://github.com/YosysHQ/yosys) to find and extract the state machines, then writes one diagram per machine: named states, transitions labelled with their conditions, and Moore and Mealy outputs. The TikZ output is ordinary code that you can paste into a paper or a slide and edit by hand.
 
-It draws the controller only. The datapath is not drawn; see [what is missing](#what-is-missing).
+With `--transfers` it also writes what each state does to the registers of the datapath, such as `a <= a - b`. The datapath itself is not drawn as a schematic; see [what is missing](#what-is-missing).
 
 ## Example
 
@@ -67,6 +67,16 @@ stateDiagram-v2
 	s_done --> s_idle : !start
 ```
 
+## Register transfers
+
+[`tests/designs/gcd.v`](tests/designs/gcd.v) has its controller and its datapath in one module. With `--transfers` the registers that are loaded with data are written where they are loaded, in the state or on the transition:
+
+```
+python3 rtl2fsm.py tests/designs/gcd.v --transfers --standalone -o gcd.tex
+```
+
+<img src="docs/gcd.png" width="420" alt="State diagram of a GCD circuit with the register transfers a <= a - b and b <= b - a in its states">
+
 ## Install
 
 The tool is one Python file with no Python dependencies. Copy `rtl2fsm.py` and run it with `python3`, or install the `rtl2fsm` command with pip:
@@ -97,6 +107,7 @@ python3 rtl2fsm.py [options] file.v ...
 | `--state NAME` | Takes this register as a state register although Yosys does not. `NAME` or `MODULE.NAME`; can be given more than once. See [below](#when-no-state-machine-is-found). |
 | `--fsm NAME` | Draws only the machine with this state register. |
 | `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions. |
+| `--transfers` | Also writes the registers that are loaded with data, such as `a <= a - b`. |
 | `--self-loops` | Also draws the transitions that stay in a state and set no output. |
 | `--format NAME` | `tikz` (default), `dot` for a Graphviz file, or `mermaid` for a Mermaid state diagram. The three options below are for `tikz` only. |
 | `--layout NAME` | `circle`, `row`, `column` or `dot`. The default is a circle up to four states and `dot` above that. |
@@ -113,6 +124,7 @@ Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzse
 - **Conditions** are written with the signals they read: a named signal, or a comparison such as `a == b`. `!` is not, `&` is and, `|` is or.
 - **Outputs** are written in a state if they are set on every transition that leaves it (Moore), and after a slash on the transition otherwise (Mealy). Outputs that are not listed are 0.
 - **Registered outputs** are written as `name <= value` where the machine loads them with a constant. Where such a register is not listed it keeps its value; a register that is loaded in every cycle is listed only where the value is not 0.
+- **Register transfers** (`--transfers`) are written in the same way for the registers that are loaded with data: a signal, an expression such as `a - b`, or a concatenation such as `{rx, data[7:1]}`. A machine with counters gets long labels; `--outputs A,B` chooses what is written.
 - **Reset**: a synchronous reset is the arrow into the reset state, not a transition out of every state.
 - **Self-loops** that set no output are left out unless you ask for them.
 
@@ -133,7 +145,7 @@ python3 rtl2fsm.py tests/designs/port_state.v --state state
 These are known gaps. Each one has an issue with a description of the problem, where to look in the code, and how to tell that it is done.
 
 - [#3](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/3) Conditions are not minimised, and there is no `else` label.
-- [#4](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/4) The datapath is not drawn, not even as a list of what each state does to the registers. A register that is loaded with data, such as a counter or a shift register, is left out.
+- [#11](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/11) The datapath is not drawn as a schematic. `--transfers` writes what each state does to the registers as text.
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - [#7](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/7) Machines in submodules are named without their instance path, and a module with several instances is drawn once.
 - [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz: in the `row` and `column` layouts their labels can end up on an edge.
@@ -157,7 +169,7 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the TikZ, Graphviz and Mermaid output of nine designs with stored files, and simulate seven of them with Icarus Verilog for every state and input combination to check that the extracted transitions, outputs and registered outputs are right. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of twelve test cases with stored files, and simulate eight of them with Icarus Verilog for every state and input combination to check that the extracted transitions, outputs, registered outputs and register transfers are right. Tests whose tools are not installed are skipped; the picture tests need only Python.
 
 ## Related
 

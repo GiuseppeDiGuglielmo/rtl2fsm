@@ -1,0 +1,1041 @@
+{
+ "creator": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)",
+ "modules": {
+  "accum": {
+   "attributes": {
+    "src": "tests/designs/accum.v:3.1-31.10",
+    "top": "00000000000000000000000000000001"
+   },
+   "cells": {
+    "$add$tests/designs/accum.v:24$3": {
+     "attributes": {
+      "src": "tests/designs/accum.v:24.13-24.20"
+     },
+     "connections": {
+      "A": [
+       10,
+       11,
+       12,
+       13
+      ],
+      "B": [
+       6,
+       7,
+       8,
+       9
+      ],
+      "Y": [
+       21,
+       22,
+       23,
+       24
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "A_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000100",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "B_WIDTH": "00000000000000000000000000000100",
+      "Y_WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "Y": "output"
+     },
+     "type": "$add"
+    },
+    "$add$tests/designs/accum.v:25$4": {
+     "attributes": {
+      "src": "tests/designs/accum.v:25.15-25.27"
+     },
+     "connections": {
+      "A": [
+       14,
+       15
+      ],
+      "B": [
+       "1",
+       "0"
+      ],
+      "Y": [
+       25,
+       26
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "A_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000010",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "B_WIDTH": "00000000000000000000000000000010",
+      "Y_WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "Y": "output"
+     },
+     "type": "$add"
+    },
+    "$fsm$\\state$61": {
+     "attributes": {
+      "fsm_encoding": "auto",
+      "src": "tests/designs/accum.v:7.12-7.17"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       3,
+       4,
+       5
+      ],
+      "CTRL_OUT": [
+       20,
+       27,
+       28,
+       29,
+       30,
+       31
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000011",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000110",
+      "NAME": "\\state",
+      "STATE_BITS": "00000000000000000000000000000010",
+      "STATE_NUM": "00000000000000000000000000000011",
+      "STATE_NUM_LOG2": "00000000000000000000000000000010",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "011000",
+      "TRANS_NUM": "00000000000000000000000000001001",
+      "TRANS_TABLE": "100-010010110101-00101011010--10001011001-100100000101--10000000101-000000000100-101010100000--10010100000-0000101000"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    },
+    "$procdff$57": {
+     "attributes": {
+      "src": "tests/designs/accum.v:9.2-30.10"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       32,
+       33,
+       34,
+       35
+      ],
+      "Q": [
+       10,
+       11,
+       12,
+       13
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procdff$58": {
+     "attributes": {
+      "src": "tests/designs/accum.v:9.2-30.10"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       36,
+       37
+      ],
+      "Q": [
+       14,
+       15
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procdff$59": {
+     "attributes": {
+      "src": "tests/designs/accum.v:9.2-30.10"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       38,
+       39,
+       40,
+       41
+      ],
+      "Q": [
+       16,
+       17,
+       18,
+       19
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procmux$24": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:22.9-22.13|tests/designs/accum.v:22.5-27.8"
+     },
+     "connections": {
+      "A": [
+       17,
+       18,
+       19,
+       6
+      ],
+      "B": [
+       16,
+       17,
+       18,
+       19
+      ],
+      "S": [
+       5
+      ],
+      "Y": [
+       42,
+       43,
+       44,
+       45
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$26": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:20.7-20.7|tests/designs/accum.v:15.12-30.10"
+     },
+     "connections": {
+      "A": [
+       16,
+       17,
+       18,
+       19
+      ],
+      "B": [
+       42,
+       43,
+       44,
+       45
+      ],
+      "S": [
+       27
+      ],
+      "Y": [
+       46,
+       47,
+       48,
+       49
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$29": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:10.7-10.10|tests/designs/accum.v:10.3-30.10"
+     },
+     "connections": {
+      "A": [
+       46,
+       47,
+       48,
+       49
+      ],
+      "B": [
+       "0",
+       "0",
+       "0",
+       "0"
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       38,
+       39,
+       40,
+       41
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$34": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:22.9-22.13|tests/designs/accum.v:22.5-27.8"
+     },
+     "connections": {
+      "A": [
+       25,
+       26
+      ],
+      "B": [
+       14,
+       15
+      ],
+      "S": [
+       5
+      ],
+      "Y": [
+       50,
+       51
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$36": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:20.7-20.7|tests/designs/accum.v:15.12-30.10"
+     },
+     "connections": {
+      "A": [
+       14,
+       15
+      ],
+      "B": [
+       50,
+       51,
+       52,
+       53
+      ],
+      "S": [
+       28,
+       29
+      ],
+      "Y": [
+       54,
+       55
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "S_WIDTH": "00000000000000000000000000000010",
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$pmux"
+    },
+    "$procmux$38": {
+     "attributes": {
+      "src": "tests/designs/accum.v:16.14-16.19|tests/designs/accum.v:16.10-20.7"
+     },
+     "connections": {
+      "A": [
+       14,
+       15
+      ],
+      "B": [
+       "0",
+       "0"
+      ],
+      "S": [
+       4
+      ],
+      "Y": [
+       52,
+       53
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$42": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:10.7-10.10|tests/designs/accum.v:10.3-30.10"
+     },
+     "connections": {
+      "A": [
+       54,
+       55
+      ],
+      "B": [
+       "0",
+       "0"
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       36,
+       37
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$47": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:22.9-22.13|tests/designs/accum.v:22.5-27.8"
+     },
+     "connections": {
+      "A": [
+       21,
+       22,
+       23,
+       24
+      ],
+      "B": [
+       10,
+       11,
+       12,
+       13
+      ],
+      "S": [
+       5
+      ],
+      "Y": [
+       56,
+       57,
+       58,
+       59
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$49": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:20.7-20.7|tests/designs/accum.v:15.12-30.10"
+     },
+     "connections": {
+      "A": [
+       10,
+       11,
+       12,
+       13
+      ],
+      "B": [
+       56,
+       57,
+       58,
+       59,
+       60,
+       61,
+       62,
+       63
+      ],
+      "S": [
+       30,
+       31
+      ],
+      "Y": [
+       64,
+       65,
+       66,
+       67
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "S_WIDTH": "00000000000000000000000000000010",
+      "WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$pmux"
+    },
+    "$procmux$51": {
+     "attributes": {
+      "src": "tests/designs/accum.v:16.14-16.19|tests/designs/accum.v:16.10-20.7"
+     },
+     "connections": {
+      "A": [
+       10,
+       11,
+       12,
+       13
+      ],
+      "B": [
+       6,
+       7,
+       8,
+       9
+      ],
+      "S": [
+       4
+      ],
+      "Y": [
+       60,
+       61,
+       62,
+       63
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$55": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:10.7-10.10|tests/designs/accum.v:10.3-30.10"
+     },
+     "connections": {
+      "A": [
+       64,
+       65,
+       66,
+       67
+      ],
+      "B": [
+       "0",
+       "0",
+       "0",
+       "0"
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       32,
+       33,
+       34,
+       35
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000100"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    }
+   },
+   "netnames": {
+    "$0\\acc[3:0]": {
+     "attributes": {
+      "src": "tests/designs/accum.v:9.2-30.10"
+     },
+     "bits": [
+      32,
+      33,
+      34,
+      35
+     ],
+     "hide_name": 1
+    },
+    "$0\\count[1:0]": {
+     "attributes": {
+      "src": "tests/designs/accum.v:9.2-30.10"
+     },
+     "bits": [
+      36,
+      37
+     ],
+     "hide_name": 1
+    },
+    "$0\\history[3:0]": {
+     "attributes": {
+      "src": "tests/designs/accum.v:9.2-30.10"
+     },
+     "bits": [
+      38,
+      39,
+      40,
+      41
+     ],
+     "hide_name": 1
+    },
+    "$0\\state[1:0]": {
+     "attributes": {
+      "src": "tests/designs/accum.v:9.2-30.10"
+     },
+     "bits": [
+      68,
+      69
+     ],
+     "hide_name": 1
+    },
+    "$add$tests/designs/accum.v:24$3_Y": {
+     "attributes": {
+      "src": "tests/designs/accum.v:24.13-24.20"
+     },
+     "bits": [
+      21,
+      22,
+      23,
+      24
+     ],
+     "hide_name": 1
+    },
+    "$add$tests/designs/accum.v:25$4_Y": {
+     "attributes": {
+      "src": "tests/designs/accum.v:25.15-25.27"
+     },
+     "bits": [
+      25,
+      26
+     ],
+     "hide_name": 1
+    },
+    "$procmux$10_CMP": {
+     "attributes": {},
+     "bits": [
+      70
+     ],
+     "hide_name": 1
+    },
+    "$procmux$14_CMP": {
+     "attributes": {},
+     "bits": [
+      71
+     ],
+     "hide_name": 1
+    },
+    "$procmux$17_CMP": {
+     "attributes": {},
+     "bits": [
+      72
+     ],
+     "hide_name": 1
+    },
+    "$procmux$24_Y": {
+     "attributes": {},
+     "bits": [
+      42,
+      43,
+      44,
+      45
+     ],
+     "hide_name": 1
+    },
+    "$procmux$26_Y": {
+     "attributes": {},
+     "bits": [
+      46,
+      47,
+      48,
+      49
+     ],
+     "hide_name": 1
+    },
+    "$procmux$27_CMP": {
+     "attributes": {},
+     "bits": [
+      27
+     ],
+     "hide_name": 1
+    },
+    "$procmux$34_Y": {
+     "attributes": {},
+     "bits": [
+      50,
+      51
+     ],
+     "hide_name": 1
+    },
+    "$procmux$36_Y": {
+     "attributes": {},
+     "bits": [
+      54,
+      55
+     ],
+     "hide_name": 1
+    },
+    "$procmux$37_CMP": {
+     "attributes": {},
+     "bits": [
+      28
+     ],
+     "hide_name": 1
+    },
+    "$procmux$38_Y": {
+     "attributes": {},
+     "bits": [
+      52,
+      53
+     ],
+     "hide_name": 1
+    },
+    "$procmux$40_CMP": {
+     "attributes": {},
+     "bits": [
+      29
+     ],
+     "hide_name": 1
+    },
+    "$procmux$47_Y": {
+     "attributes": {},
+     "bits": [
+      56,
+      57,
+      58,
+      59
+     ],
+     "hide_name": 1
+    },
+    "$procmux$49_Y": {
+     "attributes": {},
+     "bits": [
+      64,
+      65,
+      66,
+      67
+     ],
+     "hide_name": 1
+    },
+    "$procmux$50_CMP": {
+     "attributes": {},
+     "bits": [
+      30
+     ],
+     "hide_name": 1
+    },
+    "$procmux$51_Y": {
+     "attributes": {},
+     "bits": [
+      60,
+      61,
+      62,
+      63
+     ],
+     "hide_name": 1
+    },
+    "$procmux$53_CMP": {
+     "attributes": {},
+     "bits": [
+      31
+     ],
+     "hide_name": 1
+    },
+    "DONE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:6.44-6.48"
+     },
+     "bits": [
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "IDLE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:6.19-6.23"
+     },
+     "bits": [
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "RUN": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/accum.v:6.32-6.35"
+     },
+     "bits": [
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "acc": {
+     "attributes": {
+      "src": "tests/designs/accum.v:4.32-4.35"
+     },
+     "bits": [
+      10,
+      11,
+      12,
+      13
+     ],
+     "hide_name": 0
+    },
+    "clk": {
+     "attributes": {
+      "src": "tests/designs/accum.v:3.21-3.24"
+     },
+     "bits": [
+      2
+     ],
+     "hide_name": 0
+    },
+    "count": {
+     "attributes": {
+      "src": "tests/designs/accum.v:4.54-4.59"
+     },
+     "bits": [
+      14,
+      15
+     ],
+     "hide_name": 0
+    },
+    "done": {
+     "attributes": {
+      "src": "tests/designs/accum.v:5.48-5.52"
+     },
+     "bits": [
+      20
+     ],
+     "hide_name": 0
+    },
+    "history": {
+     "attributes": {
+      "src": "tests/designs/accum.v:5.32-5.39"
+     },
+     "bits": [
+      16,
+      17,
+      18,
+      19
+     ],
+     "hide_name": 0
+    },
+    "rst": {
+     "attributes": {
+      "src": "tests/designs/accum.v:3.32-3.35"
+     },
+     "bits": [
+      3
+     ],
+     "hide_name": 0
+    },
+    "start": {
+     "attributes": {
+      "src": "tests/designs/accum.v:3.43-3.48"
+     },
+     "bits": [
+      4
+     ],
+     "hide_name": 0
+    },
+    "stop": {
+     "attributes": {
+      "src": "tests/designs/accum.v:3.56-3.60"
+     },
+     "bits": [
+      5
+     ],
+     "hide_name": 0
+    },
+    "x": {
+     "attributes": {
+      "src": "tests/designs/accum.v:3.74-3.75"
+     },
+     "bits": [
+      6,
+      7,
+      8,
+      9
+     ],
+     "hide_name": 0
+    }
+   },
+   "ports": {
+    "acc": {
+     "bits": [
+      10,
+      11,
+      12,
+      13
+     ],
+     "direction": "output"
+    },
+    "clk": {
+     "bits": [
+      2
+     ],
+     "direction": "input"
+    },
+    "count": {
+     "bits": [
+      14,
+      15
+     ],
+     "direction": "output"
+    },
+    "done": {
+     "bits": [
+      20
+     ],
+     "direction": "output"
+    },
+    "history": {
+     "bits": [
+      16,
+      17,
+      18,
+      19
+     ],
+     "direction": "output"
+    },
+    "rst": {
+     "bits": [
+      3
+     ],
+     "direction": "input"
+    },
+    "start": {
+     "bits": [
+      4
+     ],
+     "direction": "input"
+    },
+    "stop": {
+     "bits": [
+      5
+     ],
+     "direction": "input"
+    },
+    "x": {
+     "bits": [
+      6,
+      7,
+      8,
+      9
+     ],
+     "direction": "input"
+    }
+   }
+  }
+ }
+}
