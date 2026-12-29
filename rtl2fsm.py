@@ -18,7 +18,8 @@ or Mermaid state diagrams, for places where LaTeX is not available.
 Yosys must be on the PATH (or given with --yosys). The passes that are run are
 
     read_verilog -pwires FILES; hierarchy; proc; opt_clean;
-    fsm_detect; fsm_extract; fsm_opt; opt_clean; fsm_opt; write_json
+    fsm_detect -ignore-self-reset; fsm_extract; fsm_opt; opt_clean; fsm_opt;
+    write_json
 
 and a JSON file written by the same passes can be given with --json instead of
 the source files, for example to use another Yosys front end.
@@ -58,8 +59,10 @@ import tempfile
 
 __version__ = "0.1.0"
 
-PASSES = ("proc; opt_clean; fsm_detect; fsm_extract; fsm_opt; opt_clean; "
-          "fsm_opt")
+# -ignore-self-reset: older Yosys versions (seen with 0.52) otherwise refuse
+# a state register with an asynchronous reset as "self-resetting"
+PASSES = ("proc; opt_clean; fsm_detect -ignore-self-reset; fsm_extract; "
+          "fsm_opt; opt_clean; fsm_opt")
 
 # cells that are evaluated when the outputs of a transition are worked out
 BITWISE = {"$and": "&", "$or": "|", "$xor": "^", "$xnor": "~^"}

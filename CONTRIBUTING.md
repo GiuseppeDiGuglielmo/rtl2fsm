@@ -17,7 +17,7 @@ The most useful report is a small Verilog file and the command you ran. If the p
 
 ## A design that does not draw well
 
-Pictures with overlapping labels or crossing edges are bugs. Attach the Verilog file, or the netlist from `yosys -p "read_verilog -pwires file.v; hierarchy -auto-top; proc; opt_clean; fsm_detect; fsm_extract; fsm_opt; opt_clean; fsm_opt; write_json file.json"` if you cannot share the source.
+Pictures with overlapping labels or crossing edges are bugs. Attach the Verilog file, or the netlist from `yosys -p "read_verilog -pwires file.v; hierarchy -auto-top; proc; opt_clean; fsm_detect -ignore-self-reset; fsm_extract; fsm_opt; opt_clean; fsm_opt; write_json file.json"` if you cannot share the source.
 
 ## License
 

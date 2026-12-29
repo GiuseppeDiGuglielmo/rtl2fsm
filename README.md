@@ -79,7 +79,7 @@ pip install git+https://github.com/GiuseppeDiGuglielmo/rtl2fsm
 - **Graphviz** is needed only for the `dot` layout of the TikZ pictures, and to draw the files of `--format dot`.
 - **LaTeX with TikZ** compiles the pictures.
 
-It was developed with Python 3.12, Yosys 0.69 and TeX Live 2025. Which older versions work is [not known yet](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10).
+It was developed with Python 3.12, Yosys 0.69 and TeX Live 2025, and the tests also pass with Yosys 0.33 and 0.52. The oldest versions that work are [not known yet](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10).
 
 ## Use
 
@@ -135,7 +135,7 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 
 ## How it works
 
-1. Yosys reads the design and runs `proc; opt_clean; fsm_detect; fsm_extract; fsm_opt`. Each state machine becomes one `$fsm` cell with a transition table, and the rest of the design stays as a netlist.
+1. Yosys reads the design and runs `proc; opt_clean; fsm_detect -ignore-self-reset; fsm_extract; fsm_opt`. Each state machine becomes one `$fsm` cell with a transition table, and the rest of the design stays as a netlist.
 2. The script reads the transition table, and names the states from the parameters and enum values that Yosys keeps.
 3. The inputs of the `$fsm` cell are internal nets. The script follows the netlist back from them to signals with names and to comparisons, and writes the conditions with those.
 4. For the outputs it evaluates the netlist with 0, 1 and "unknown" for each state and condition, and keeps the signals whose value is then decided.
