@@ -25,11 +25,10 @@ import rtl2fsm  # noqa: E402
 SCRIPT = os.path.join(os.path.dirname(HERE), "rtl2fsm.py")
 
 
-def picture(case, layout):
+def picture(case, *options):
     return subprocess.run(
-        [sys.executable, SCRIPT, "--json", cases.netlist(case),
-         "--layout", layout],
-        check=True, capture_output=True, text=True).stdout
+        [sys.executable, SCRIPT, "--json", cases.netlist(case)] +
+        list(options), check=True, capture_output=True, text=True).stdout
 
 
 def main():
@@ -52,10 +51,13 @@ def main():
                 handle.write(text + "\n")
         for layout in cases.LAYOUTS:
             with open(cases.expected(case, layout), "w") as handle:
-                handle.write(picture(case, layout))
+                handle.write(picture(case, "--layout", layout))
+        for name in cases.FORMATS:
+            with open(cases.expected_format(case, name), "w") as handle:
+                handle.write(picture(case, "--format", name))
     print("wrote %d netlists and %d pictures" % (
         len(cases.CASES) if args.netlists else 0,
-        len(cases.CASES) * len(cases.LAYOUTS)))
+        len(cases.CASES) * (len(cases.LAYOUTS) + len(cases.FORMATS))))
 
 
 if __name__ == "__main__":

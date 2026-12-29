@@ -1,8 +1,8 @@
 # rtl2fsm
 
-Draws the state machines of a Verilog or SystemVerilog design as TikZ pictures for LaTeX.
+Draws the state machines of a Verilog or SystemVerilog design as TikZ pictures for LaTeX, or as Graphviz or Mermaid diagrams.
 
-It runs [Yosys](https://github.com/YosysHQ/yosys) to find and extract the state machines, then writes one `tikzpicture` per machine: named states, transitions labelled with their conditions, and Moore and Mealy outputs. The output is ordinary TikZ code that you can paste into a paper or a slide and edit by hand.
+It runs [Yosys](https://github.com/YosysHQ/yosys) to find and extract the state machines, then writes one diagram per machine: named states, transitions labelled with their conditions, and Moore and Mealy outputs. The TikZ output is ordinary code that you can paste into a paper or a slide and edit by hand.
 
 It draws the controller only. The datapath is not drawn; see [what is missing](#what-is-missing).
 
@@ -53,12 +53,30 @@ A larger machine, the UART receiver in [`tests/designs/uart.v`](tests/designs/ua
 
 <img src="docs/uart.png" width="520" alt="State diagram of a UART receiver with six states">
 
+With `--format mermaid` the same machine is a diagram that GitHub and many wikis draw from text:
+
+```mermaid
+stateDiagram-v2
+	s_idle : IDLE / en
+	s_run : RUN
+	s_done : DONE
+	[*] --> s_idle : rst
+	s_idle --> s_run : start
+	s_run --> s_run : !eq / en, sel
+	s_run --> s_done : eq
+	s_done --> s_idle : !start
+```
+
 ## Install
 
-The tool is one Python file with no Python dependencies. Copy `rtl2fsm.py` or clone the repository.
+The tool is one Python file with no Python dependencies. Copy `rtl2fsm.py` and run it with `python3`, or install the `rtl2fsm` command with pip:
+
+```
+pip install git+https://github.com/GiuseppeDiGuglielmo/rtl2fsm
+```
 
 - **Python 3** and **Yosys** are required.
-- **Graphviz** is needed only for the `dot` layout.
+- **Graphviz** is needed only for the `dot` layout of the TikZ pictures, and to draw the files of `--format dot`.
 - **LaTeX with TikZ** compiles the pictures.
 
 It was developed with Python 3.12, Yosys 0.69 and TeX Live 2025. Which older versions work is [not known yet](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10).
@@ -79,10 +97,12 @@ python3 rtl2fsm.py [options] file.v ...
 | `--fsm NAME` | Draws only the machine with this state register. |
 | `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions. |
 | `--self-loops` | Also draws the transitions that stay in a state and set no output. |
+| `--format NAME` | `tikz` (default), `dot` for a Graphviz file, or `mermaid` for a Mermaid state diagram. The three options below are for `tikz` only. |
 | `--layout NAME` | `circle`, `row`, `column` or `dot`. The default is a circle up to four states and `dot` above that. |
 | `--styles NAME` | `inline` (default): the output defines the three styles it uses and needs only TikZ. `package`: the output uses the styles of the [register-transfer-level](https://github.com/lukasrumpel/register-transfer-level) LaTeX package. |
 | `--json FILE` | Reads a netlist that Yosys already wrote and does not run Yosys. |
 | `--yosys PATH` | Yosys executable, if it is not on the `PATH`. |
+| `--version` | Prints the version. |
 
 Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzset` lines that the pictures need. Put them in your preamble once.
 
@@ -104,11 +124,9 @@ These are known gaps. Each one has an issue with a description of the problem, w
 - [#2](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/2) Yosys does not find every state register: one that is also an output port, or that has a single bit, is missed.
 - [#3](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/3) Conditions are not minimised, and there is no `else` label.
 - [#4](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/4) The datapath is not drawn, not even as a list of what each state does to the registers.
-- [#5](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/5) TikZ is the only output format; Graphviz and Mermaid would be easy to add.
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - [#7](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/7) Machines in submodules are named without their instance path, and a module with several instances is drawn once.
 - [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz.
-- [#9](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/9) There is no pip package.
 - [#10](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10) The oldest Yosys and Python versions that work are not known.
 
 ## Contributing
@@ -129,7 +147,7 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the pictures of six designs with stored ones, and simulate four of the designs with Icarus Verilog for every state and input combination to check that the extracted transitions and outputs are right. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of six designs with stored files, and simulate four of the designs with Icarus Verilog for every state and input combination to check that the extracted transitions and outputs are right. Tests whose tools are not installed are skipped; the picture tests need only Python.
 
 ## Related
 

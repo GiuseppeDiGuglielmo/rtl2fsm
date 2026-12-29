@@ -29,6 +29,9 @@ EXPECTED = os.path.join(HERE, "expected")
 # depend on the Graphviz version.
 LAYOUTS = ["circle", "row", "column"]
 
+# the other output formats, and the file ending of their expected output
+FORMATS = {"dot": "dot", "mermaid": "mmd"}
+
 CASES = [
     {"name": "ctrl", "file": "ctrl.v", "top": "ctrl", "sv": False,
      "fsm": "state",
@@ -62,3 +65,7 @@ def netlist(case):
 
 def expected(case, layout):
     return os.path.join(EXPECTED, "%s.%s.tex" % (case["name"], layout))
+
+
+def expected_format(case, name):
+    return os.path.join(EXPECTED, "%s.%s" % (case["name"], FORMATS[name]))

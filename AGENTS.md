@@ -21,7 +21,7 @@ Optional tools and what needs them: Yosys (reading Verilog), Icarus Verilog (sim
 
 ## Rules
 
-1. **One file, standard library only.** `rtl2fsm.py` must run after being copied alone to another machine. Do not add Python dependencies or split it into modules.
+1. **One file, standard library only.** `rtl2fsm.py` must run after being copied alone to another machine. Do not add Python dependencies or split it into modules. `pyproject.toml` only wraps that file, and the version number is `__version__` in it.
 2. **A change to the pictures must be looked at.** The picture tests only say that the output is the same as before. If your change is meant to change it, run `tests/update.py`, render every picture whose file changed, check for labels that overlap or sit on a state or an edge, and attach the rendered pictures to the pull request.
 3. **A change to the extraction must pass the simulation tests.** They compare the extracted transitions and outputs with a simulation of every state and input combination. If you cannot run Icarus Verilog, say so in the pull request.
 4. **A bug fix comes with a design that shows the bug.** Add it to `tests/designs/` and `tests/cases.py`, with a `sim` entry if its conditions read only input ports.
@@ -40,6 +40,7 @@ The file is in the order of the data flow. The section comments in the file have
 | State machine | `Machine` reads one `$fsm` cell: state codes, transition table, names of the states, asynchronous and synchronous reset (`find_sync_reset`). |
 | Outputs and labels | `Diagram` turns the transitions into edges with labels. `choose_targets` picks the outputs, `split` decides the next state and outputs over the base signals of a state, `merge_cubes` and `cube_text` shorten and write the conditions. |
 | Layout | `place` (circle, row, column), `place_dot` (Graphviz), `bend`, `free_direction`, and `Labels`, which puts each label where it overlaps nothing. |
+| Graphviz and Mermaid | `write_dot` and `write_mermaid`, the writers of `--format dot` and `--format mermaid`. They need no layout. |
 | TikZ | `draw` writes the picture. `STYLES` are the styles of the inline mode. `main` is the command line. |
 
 Facts that are easy to get wrong:
@@ -48,6 +49,7 @@ Facts that are easy to get wrong:
 - `read_verilog -pwires` keeps parameters as nets with a `localparam` attribute. That is where the state names come from. SystemVerilog enum names are in `enum_value_<bits>` attributes of the `$fsm` cell.
 - In a TikZ loop edge, `out=` and `in=` must come before `loop`, or the loop is drawn with its default shape.
 - TikZ `auto` puts a label at a corner of its box unless the edge is nearly horizontal or vertical. `box_auto` models that.
+- Mermaid reads a state named `state` or `note` as a keyword, so `write_mermaid` prefixes every state id with `s_`.
 - Label sizes are estimates (0.14 cm per character, 0.3 cm per line), because the script cannot measure text.
 
 ## Where the work is

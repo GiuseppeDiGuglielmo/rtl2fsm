@@ -6,7 +6,8 @@ Only Python is needed for the first groups. The others are skipped if the
 tool they need is not installed:
 
   pictures     the pictures written from the netlists in tests/netlists are
-               the ones in tests/expected (Python only)
+               the ones in tests/expected, for TikZ, Graphviz and Mermaid
+               (Python only; Graphviz to check that it accepts its files)
   simulation   every state and input combination of a design is simulated,
                and the next state and the outputs are the ones of the
                extracted transitions (Icarus Verilog; also Yosys for the
@@ -83,6 +84,37 @@ class Pictures(unittest.TestCase):
                     self.assertEqual(code, 0, err)
                     with open(cases.expected(case, layout)) as handle:
                         self.assertEqual(out, handle.read())
+
+    def test_expected_formats(self):
+        for case in cases.CASES:
+            for name in cases.FORMATS:
+                with self.subTest(design=case["name"], format=name):
+                    code, out, err = run("--json", cases.netlist(case),
+                                         "--format", name)
+                    self.assertEqual(code, 0, err)
+                    with open(cases.expected_format(case, name)) as handle:
+                        self.assertEqual(out, handle.read())
+
+    @unittest.skipUnless(DOT, "Graphviz is not installed")
+    def test_graphviz_accepts_dot(self):
+        for case in cases.CASES:
+            with self.subTest(design=case["name"]):
+                done = subprocess.run(
+                    ["dot", "-Tsvg", cases.expected_format(case, "dot")],
+                    capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(done.stderr, "")
+
+    def test_escapes(self):
+        self.assertEqual(rtl2fsm.dot_text('a "b" \\ c'),
+                         '"a \\"b\\" \\\\ c"')
+        self.assertEqual(rtl2fsm.mermaid_text("a < b & c: d"),
+                         "a #lt; b #amp; c#58; d")
+
+    def test_version(self):
+        code, out, err = run("--version")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "rtl2fsm %s\n" % rtl2fsm.__version__)
 
     def test_package_styles(self):
         code, out, err = run("--json", cases.netlist(cases.CASES[0]),
