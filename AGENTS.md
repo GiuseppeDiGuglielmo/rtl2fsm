@@ -23,7 +23,7 @@ Optional tools and what needs them: Yosys (reading Verilog), Icarus Verilog (sim
 
 1. **One file, standard library only.** `rtl2fsm.py` must run after being copied alone to another machine. Do not add Python dependencies or split it into modules. `pyproject.toml` only wraps that file, and the version number is `__version__` in it.
 2. **A change to the pictures must be looked at.** The picture tests only say that the output is the same as before. If your change is meant to change it, run `tests/update.py`, render every picture whose file changed, check for labels that overlap or sit on a state or an edge, and attach the rendered pictures to the pull request.
-3. **A change to the extraction must pass the simulation tests.** They compare the extracted transitions and outputs with a simulation of every state and input combination. If you cannot run Icarus Verilog, say so in the pull request.
+3. **A change to the extraction must pass the simulation tests.** They compare the extracted transitions and outputs with a simulation of every state and input combination. If you cannot run Icarus Verilog, say so in the pull request; the CI will run them.
 4. **A bug fix comes with a design that shows the bug.** Add it to `tests/designs/` and `tests/cases.py`, with a `sim` entry if its conditions read only input ports.
 5. **Do not add the Yosys pass `fsm_expand`.** It merges logic into the state machine and gave a wrong transition table on a three-state test (it dropped an input). The outputs are worked out by the script instead.
 6. **Say what you did not check.** A pull request lists what was run and what was not. Do not claim a check that you did not make.

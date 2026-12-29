@@ -1,0 +1,32 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python-only:
+    # the picture tests need nothing but Python
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover tests -v
+
+  with-tools:
+    # Yosys, Icarus Verilog and Graphviz from the distribution, and pdflatex
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends yosys iverilog \
+            graphviz texlive-latex-base texlive-latex-extra texlive-pictures
+      - run: yosys -V && iverilog -V | head -1 && dot -V
+      - run: python3 -m unittest discover tests -v
