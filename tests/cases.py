@@ -1,0 +1,64 @@
+"""The test designs, shared by test_rtl2fsm.py and update.py.
+
+To add a design: put it in tests/designs/, add an entry here, run
+"python3 tests/update.py", and look at the pictures before committing the
+new files (see CONTRIBUTING.md).
+
+Keys of an entry:
+  name     name of the netlist and of the expected pictures
+  file     source file in tests/designs/
+  top      top module
+  sv       True if the file is SystemVerilog
+  fsm      state register that the simulation test checks
+  sim      None, or what the simulation test needs:
+             inputs    {name: width} of the inputs the conditions read
+             outputs   the outputs the script must find
+             reset     (name, inactive level) of the reset input
+             source    another file to simulate, if Icarus Verilog cannot
+                       force the state register of "file"
+"""
+
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DESIGNS = os.path.join(HERE, "designs")
+NETLISTS = os.path.join(HERE, "netlists")
+EXPECTED = os.path.join(HERE, "expected")
+
+# layouts with an expected picture. "dot" is left out: its coordinates
+# depend on the Graphviz version.
+LAYOUTS = ["circle", "row", "column"]
+
+CASES = [
+    {"name": "ctrl", "file": "ctrl.v", "top": "ctrl", "sv": False,
+     "fsm": "state",
+     "sim": {"inputs": {"start": 1, "eq": 1}, "outputs": ["en", "sel"],
+             "reset": ("rst", 0)}},
+    {"name": "bus_ctrl", "file": "bus_ctrl.v", "top": "bus_ctrl", "sv": False,
+     "fsm": "state",
+     "sim": {"inputs": {"cmd": 2, "ready": 1, "err": 1},
+             "outputs": ["op", "busy", "ack", "irq"],
+             "reset": ("rst_n", 1)}},
+    {"name": "two", "file": "two.v", "top": "two", "sv": False,
+     "fsm": "sb",
+     "sim": {"inputs": {"a": 1, "b": 1, "x": 1}, "outputs": ["q", "z"],
+             "reset": ("rst", 0)}},
+    {"name": "light", "file": "light.sv", "top": "light", "sv": True,
+     "fsm": "s",
+     "sim": {"inputs": {"tick": 1, "car": 1}, "outputs": ["rgy"],
+             "reset": ("rst", 0), "source": "light_sim.sv"}},
+    # the conditions of these two read signals inside the module, so they
+    # are not simulated; only their pictures are compared
+    {"name": "gcd", "file": "gcd.v", "top": "gcd", "sv": False,
+     "fsm": "st", "sim": None},
+    {"name": "uart", "file": "uart.v", "top": "uart_rx", "sv": False,
+     "fsm": "state", "sim": None},
+]
+
+
+def netlist(case):
+    return os.path.join(NETLISTS, case["name"] + ".json")
+
+
+def expected(case, layout):
+    return os.path.join(EXPECTED, "%s.%s.tex" % (case["name"], layout))

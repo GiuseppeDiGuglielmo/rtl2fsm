@@ -1,0 +1,1399 @@
+#!/usr/bin/env python3
+"""Draw the state machines of a Verilog design as TikZ pictures.
+
+The script runs Yosys to find and extract the state machines of a design and
+writes one tikzpicture per machine. Only the controller is drawn; the
+datapath is left to the author.
+
+    rtl2fsm.py ctrl.v                         picture on standard output
+    rtl2fsm.py ctrl.v --standalone -o ctrl.tex
+    rtl2fsm.py top.sv --sv --top top --fsm state --layout dot
+
+The pictures need only TikZ: the styles they use are written with them (see
+STYLES below). With --styles package they use the rtl_state and
+rtl_transition styles of the register-transfer-level LaTeX package instead.
+
+Yosys must be on the PATH (or given with --yosys). The passes that are run are
+
+    read_verilog -pwires FILES; hierarchy; proc; opt_clean;
+    fsm_detect; fsm_extract; fsm_opt; opt_clean; fsm_opt; write_json
+
+and a JSON file written by the same passes can be given with --json instead of
+the source files, for example to use another Yosys front end.
+
+What the picture shows:
+
+  * States have the names of the parameters or of the enum values that hold
+    their codes, or S<code> if there are none.
+  * A condition is written with the signals it reads: a named signal, or a
+    comparison such as "a == b" for an unnamed one. "!" is not, "&" is and,
+    "|" is or.
+  * An output is a named signal that depends only on the state and on
+    conditions. It is written in a state if it is set for all transitions
+    that leave the state (Moore), and after a slash on a transition otherwise
+    (Mealy). Outputs that are not listed are 0. Outputs that are registers
+    are not drawn.
+  * A synchronous reset is drawn as the arrow into the reset state and not
+    as a transition out of every state.
+  * A transition that stays in its state and sets no output is not drawn
+    (see --self-loops).
+
+Small machines are placed on a circle with edges that are easy to change by
+hand. From five states on, Graphviz (if installed) places the states and
+routes the edges, which gives a cleaner picture with fixed coordinates.
+"""
+
+import argparse
+import itertools
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+PASSES = ("proc; opt_clean; fsm_detect; fsm_extract; fsm_opt; opt_clean; "
+          "fsm_opt")
+
+# cells that are evaluated when the outputs of a transition are worked out
+BITWISE = {"$and": "&", "$or": "|", "$xor": "^", "$xnor": "~^"}
+COMPARE = {"$eq": "==", "$ne": "!=", "$eqx": "==", "$nex": "!=",
+           "$lt": "<", "$le": "<=", "$gt": ">", "$ge": ">="}
+NEGATED = {"==": "!=", "!=": "==", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}
+REDUCE = {"$logic_not", "$reduce_or", "$reduce_bool", "$reduce_and",
+          "$logic_and", "$logic_or"}
+EVALUATED = (set(BITWISE) | REDUCE | {"$eq", "$ne", "$eqx", "$nex", "$not",
+                                      "$mux", "$pmux", "$pos", "$buf"})
+BOOLEAN = set(COMPARE) | REDUCE
+INFIX = dict(BITWISE, **COMPARE)
+INFIX.update({"$logic_and": "&&", "$logic_or": "||", "$add": "+",
+              "$sub": "-"})
+
+MAX_SPLITS = 4096
+
+# TikZ libraries and styles of the pictures written with --styles inline
+LIBRARIES = "arrows.meta, shadows"
+STYLES = r"""\tikzset{
+	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
+	fsm_transition/.style={->, auto, align=center,
+		font=\sffamily\scriptsize},
+	fsm_init/.style={->, font=\sffamily\scriptsize, inner sep=2pt},
+}"""
+# side of the reset arrow: anchor of the state, shift to the start of the
+# arrow, anchor of the text
+INIT = {"left": ("west", "xshift=-0.6cm", "east"),
+        "right": ("east", "xshift=0.6cm", "west"),
+        "top": ("north", "yshift=0.6cm", "south"),
+        "bottom": ("south", "yshift=-0.6cm", "north")}
+
+
+def warn(text):
+    print("rtl2fsm: " + text, file=sys.stderr)
+
+
+def fail(text):
+    sys.exit("rtl2fsm: " + text)
+
+
+# --------------------------------------------------------------------------
+# Yosys
+# --------------------------------------------------------------------------
+
+def run_yosys(files, top, sv, yosys):
+    exe = shutil.which(yosys)
+    if exe is None:
+        fail("cannot find '%s'; install Yosys or use --yosys or --json" % yosys)
+    for name in files:
+        if not os.path.isfile(name):
+            fail("no such file: " + name)
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "design.json")
+        script = "read_verilog -pwires %s%s; hierarchy %s; %s; write_json \"%s\"" % (
+            "-sv " if sv else "",
+            " ".join('"%s"' % name for name in files),
+            "-top " + top if top else "-auto-top", PASSES, out)
+        run = subprocess.run([exe, "-q", "-p", script], capture_output=True,
+                             text=True)
+        if run.returncode != 0:
+            fail("Yosys failed:\n" + (run.stderr or run.stdout).strip())
+        with open(out) as handle:
+            return json.load(handle)
+
+
+def number(text):
+    """Value of a numeric cell parameter (a string of bits in Yosys JSON)."""
+    if isinstance(text, int):
+        return text
+    return int(text.strip(), 2)
+
+
+def plain(name):
+    """A Yosys identifier without its leading backslash."""
+    return name[1:] if name.startswith("\\") else name
+
+
+# --------------------------------------------------------------------------
+# Netlist of one module
+# --------------------------------------------------------------------------
+
+class Module:
+    def __init__(self, name, data):
+        self.name = name
+        self.cells = data.get("cells", {})
+        self.stops = set()  # bits that are always taken as inputs
+        self.driver = {}    # bit -> (cell name, index in the output port)
+        self.readers = {}   # bit -> names of the cells that read it
+        for cname, cell in self.cells.items():
+            directions = cell.get("port_directions", {})
+            for port, bits in cell.get("connections", {}).items():
+                for index, bit in enumerate(bits):
+                    if not isinstance(bit, int):
+                        continue
+                    if directions.get(port) == "output":
+                        self.driver[bit] = (cname, port, index)
+                    elif directions.get(port) == "input":
+                        self.readers.setdefault(bit, []).append(cname)
+
+        ports = data.get("ports", {})
+        self.constants = []  # (name, value, width, source line)
+        self.nets = {}       # public name -> bits
+        self.hidden = {}     # bit -> name of a net without a public name
+        for nname, net in data.get("netnames", {}).items():
+            bits = net["bits"]
+            attributes = net.get("attributes", {})
+            if "localparam" in attributes or "parameter" in attributes:
+                if all(bit in ("0", "1") for bit in bits):
+                    value = sum(1 << i for i, bit in enumerate(bits)
+                                if bit == "1")
+                    line = re.search(r":(\d+)", attributes.get("src", ""))
+                    self.constants.append((nname, value, len(bits),
+                                           int(line.group(1)) if line else 0))
+                continue
+            if net.get("hide_name"):
+                for bit in bits:
+                    if isinstance(bit, int):
+                        self.hidden.setdefault(bit, nname)
+            else:
+                self.nets[nname] = bits
+        # public name of each bit: ports first, then the shortest name
+        self.public = {}     # bit -> (name, index, width)
+        order = sorted(self.nets, key=lambda n: (n not in ports, len(n), n))
+        for nname in order:
+            bits = self.nets[nname]
+            for index, bit in enumerate(bits):
+                if isinstance(bit, int):
+                    self.public.setdefault(bit, (nname, index, len(bits)))
+        self.ports = ports
+
+    # ---- names -----------------------------------------------------------
+
+    def signal(self, bits, depth=2):
+        """Text for a list of bits, or None if there is no short one."""
+        bits = list(bits)
+        while len(bits) > 1 and bits[-1] == "0":     # zero extension
+            bits.pop()
+        if all(bit in ("0", "1") for bit in bits):
+            return str(sum(1 << i for i, bit in enumerate(bits) if bit == "1"))
+        if not all(isinstance(bit, int) for bit in bits):
+            return None
+        names = [self.public.get(bit) for bit in bits]
+        if all(names) and len({n[0] for n in names}) == 1:
+            name, low, width = names[0]
+            if [n[1] for n in names] == list(range(low, low + len(bits))):
+                if len(bits) == width:
+                    return name
+                if len(bits) == 1:
+                    return "%s[%d]" % (name, low)
+                return "%s[%d:%d]" % (name, low + len(bits) - 1, low)
+        drivers = [self.driver.get(bit) for bit in bits]
+        if depth and all(drivers) and len({d[0] for d in drivers}) == 1:
+            if [d[2] for d in drivers] == list(range(len(bits))):
+                text = self.expression(drivers[0][0], depth - 1)
+                if text:
+                    return "(%s)" % text[0]
+        return None
+
+    def expression(self, cname, depth=2):
+        """(text, negated text) for the output of a cell, or None."""
+        cell = self.cells[cname]
+        kind = cell["type"]
+        conn = cell["connections"]
+        a = self.signal(conn["A"], depth) if "A" in conn else None
+        b = self.signal(conn["B"], depth) if "B" in conn else None
+        if kind in INFIX and a and b:
+            op = INFIX[kind]
+            text = "%s %s %s" % (a, op, b)
+            if op in NEGATED:
+                return text, "%s %s %s" % (a, NEGATED[op], b)
+            return text, "!(%s)" % text
+        if a and kind == "$logic_not":
+            if len(conn["A"]) == 1:
+                return "!" + a, a
+            return a + " == 0", a + " != 0"
+        if a and kind in ("$reduce_or", "$reduce_bool"):
+            if len(conn["A"]) == 1:
+                return a, "!" + a
+            return a + " != 0", a + " == 0"
+        if a and kind == "$reduce_and":
+            return "&" + a, "!&" + a
+        if a and kind == "$not":
+            return "~" + a, a
+        return None
+
+    def comparison(self, bit):
+        """(left, operator, right) if a bit is the result of a comparison."""
+        if bit in self.public or bit not in self.driver:
+            return None
+        cname, _, index = self.driver[bit]
+        cell = self.cells[cname]
+        if cell["type"] not in COMPARE or index:
+            return None
+        a = self.signal(cell["connections"]["A"])
+        b = self.signal(cell["connections"]["B"])
+        return (a, COMPARE[cell["type"]], b) if a and b else None
+
+    def literal(self, bit):
+        """(text, negated text) for one bit used as a condition."""
+        if bit in self.public:
+            name, index, width = self.public[bit]
+            text = name if width == 1 else "%s[%d]" % (name, index)
+            return text, "!" + text
+        if bit in self.driver:
+            text = self.expression(self.driver[bit][0])
+            if text and self.driver[bit][2] == 0:
+                return text
+        name = self.hidden.get(bit, "n%d" % bit)
+        name = re.sub(r"^\$(\w+\$)?", "", plain(name))
+        name = re.sub(r"[^A-Za-z0-9_\[\]]+", "_", name).strip("_")
+        return name, "!" + name
+
+    def narrow(self, bit):
+        """True if a bit is a condition and not one bit of a data word."""
+        if bit in self.public:
+            return self.public[bit][2] == 1
+        if bit in self.driver:
+            cname, _, index = self.driver[bit]
+            return self.cells[cname]["type"] in BOOLEAN and index == 0
+        return False
+
+    # ---- evaluation with unknowns ---------------------------------------
+
+    def fanout(self, bits):
+        """Evaluated cells that depend on the given bits."""
+        found, todo = set(), list(bits)
+        while todo:
+            for cname in self.readers.get(todo.pop(), ()):
+                cell = self.cells[cname]
+                if cname in found or cell["type"] not in EVALUATED:
+                    continue
+                found.add(cname)
+                for port, way in cell.get("port_directions", {}).items():
+                    if way == "output":
+                        todo.extend(b for b in cell["connections"][port]
+                                    if isinstance(b, int))
+        return found
+
+    def is_leaf(self, bit, cone):
+        """True if the evaluation stops at a bit and takes it as an input.
+
+        Inside the cone of the state machine all cells are evaluated. Outside
+        it, the evaluation stops at signals with a name and at comparisons of
+        data words."""
+        if bit not in self.driver or bit in self.stops:
+            return True
+        cname = self.driver[bit][0]
+        if cname in cone:
+            return False
+        cell = self.cells[cname]
+        if bit in self.public or cell["type"] not in EVALUATED:
+            return True
+        if cell["type"] in BOOLEAN:
+            inputs = [bits for port, bits in cell["connections"].items()
+                      if cell["port_directions"].get(port) == "input"]
+            if any(len(bits) > 1 for bits in inputs):
+                return True
+            # a comparison of two signals reads better than its expansion
+            return cell["type"] in COMPARE and all(
+                isinstance(bits[0], int) for bits in inputs)
+        return False
+
+    def leaves(self, bits, cone, known):
+        """Free bits that the given bits depend on, through the cone."""
+        found, seen, todo = set(), set(), list(bits)
+        while todo:
+            bit = todo.pop()
+            if not isinstance(bit, int) or bit in seen or bit in known:
+                continue
+            seen.add(bit)
+            if not self.is_leaf(bit, cone):
+                cell = self.cells[self.driver[bit][0]]
+                for port, way in cell["port_directions"].items():
+                    if way == "input":
+                        todo.extend(cell["connections"][port])
+            else:
+                found.add(bit)
+        return found
+
+    def value(self, bit, env, cone, memo, touched):
+        """0, 1 or None (unknown) for one bit."""
+        if not isinstance(bit, int):
+            return {"0": 0, "1": 1}.get(bit)
+        if bit in env:
+            return env[bit]
+        if bit in memo:
+            return memo[bit]
+        if self.is_leaf(bit, cone):
+            touched.add(bit)
+            return None
+        memo[bit] = None                                 # stops a loop
+        cname, _, index = self.driver[bit]
+        memo[bit] = self.cell_value(self.cells[cname], index, env, cone, memo,
+                                    touched)
+        return memo[bit]
+
+    def cell_value(self, cell, index, env, cone, memo, touched):
+        kind = cell["type"]
+        conn = cell["connections"]
+        par = cell.get("parameters", {})
+
+        def get(bit):
+            return self.value(bit, env, cone, memo, touched)
+
+        def operand(port, i):
+            bits = conn[port]
+            if i < len(bits):
+                return get(bits[i])
+            if bits and number(par.get(port + "_SIGNED", "0")):
+                return get(bits[-1])
+            return 0
+
+        def any_of(values):
+            values = list(values)
+            if 1 in values:
+                return 1
+            return None if None in values else 0
+
+        def all_of(values):
+            values = list(values)
+            if 0 in values:
+                return 0
+            return None if None in values else 1
+
+        def invert(value):
+            return None if value is None else 1 - value
+
+        def same(values):
+            values = list(values)
+            first = values[0]
+            return first if all(v == first for v in values) else None
+
+        if kind in ("$pos", "$buf"):
+            return operand("A", index)
+        if kind == "$not":
+            return invert(operand("A", index))
+        if kind in BITWISE:
+            a, b = operand("A", index), operand("B", index)
+            if kind == "$and":
+                return all_of([a, b])
+            if kind == "$or":
+                return any_of([a, b])
+            if a is None or b is None:
+                return None
+            return a ^ b if kind == "$xor" else 1 - (a ^ b)
+        if kind == "$mux":
+            select = get(conn["S"][0])
+            if select is None:
+                return same([get(conn["A"][index]), get(conn["B"][index])])
+            return get(conn["B" if select else "A"][index])
+        if kind == "$pmux":
+            width = len(conn["A"])
+            selects = [get(bit) for bit in conn["S"]]
+            options = [conn["B"][k * width + index]
+                       for k, s in enumerate(selects) if s != 0]
+            if 1 not in selects:
+                options.append(conn["A"][index])
+            elif selects.count(1) > 1:
+                return None
+            return same([get(bit) for bit in options])
+        if index > 0:                    # the cells below have a 1-bit result
+            return 0
+        if kind == "$logic_not":
+            return invert(any_of(get(bit) for bit in conn["A"]))
+        if kind in ("$reduce_or", "$reduce_bool"):
+            return any_of(get(bit) for bit in conn["A"])
+        if kind == "$reduce_and":
+            return all_of(get(bit) for bit in conn["A"])
+        if kind in ("$logic_and", "$logic_or"):
+            a = any_of(get(bit) for bit in conn["A"])
+            b = any_of(get(bit) for bit in conn["B"])
+            return all_of([a, b]) if kind == "$logic_and" else any_of([a, b])
+        if kind in ("$eq", "$ne", "$eqx", "$nex"):
+            width = max(len(conn["A"]), len(conn["B"]))
+            pairs = [(operand("A", i), operand("B", i)) for i in range(width)]
+            if any(a is not None and b is not None and a != b
+                   for a, b in pairs):
+                equal = 0
+            elif any(a is None or b is None for a, b in pairs):
+                equal = None
+            else:
+                equal = 1
+            return equal if kind in ("$eq", "$eqx") else invert(equal)
+        return None
+
+
+# --------------------------------------------------------------------------
+# State machine
+# --------------------------------------------------------------------------
+
+def ternary(text):
+    """Bits of a table entry, least significant first; None is a don't care."""
+    return [{"0": 0, "1": 1}.get(char) for char in reversed(text)]
+
+
+class Machine:
+    def __init__(self, module, cname):
+        cell = module.cells[cname]
+        par = cell["parameters"]
+        self.module = module
+        self.name = plain(str(par.get("NAME", cname)).strip())
+        self.inputs = cell["connections"]["CTRL_IN"]
+        self.outputs = cell["connections"]["CTRL_OUT"]
+        nin, nout = len(self.inputs), len(self.outputs)
+        bits = number(par["STATE_BITS"])
+        count = number(par["STATE_NUM"])
+        log2 = number(par["STATE_NUM_LOG2"])
+
+        table = par["STATE_TABLE"].strip()
+        table = table.rjust(bits * count, "0")
+        self.codes = []
+        for i in range(count):
+            end = len(table) - i * bits
+            self.codes.append(int(table[end - bits:end].replace("x", "0"), 2))
+        self.width = bits
+
+        self.reset = number(par["STATE_RST"])
+        if not 0 <= self.reset < count:
+            self.reset = None
+
+        # one entry is, from the most significant bit: state_in, ctrl_in,
+        # state_out, ctrl_out
+        size = 2 * log2 + nin + nout
+        table = par["TRANS_TABLE"].strip().rjust(size * number(par["TRANS_NUM"]), "0")
+        self.transitions = []          # (source, {input bit: value}, target,
+        for i in range(number(par["TRANS_NUM"])):      # [output values])
+            end = len(table) - i * size
+            entry = table[end - size:end]
+            source = int(entry[:log2] or "0", 2)
+            target = int(entry[log2 + nin:2 * log2 + nin] or "0", 2)
+            cube = {bit: value for bit, value in
+                    zip(self.inputs, ternary(entry[log2:log2 + nin]))
+                    if value is not None and isinstance(bit, int)}
+            outs = ternary(entry[2 * log2 + nin:])
+            self.transitions.append((source, cube, target, outs))
+        self.transitions.reverse()
+        self.transitions.sort(key=lambda t: t[0])
+
+        self.enum = {}                 # state code -> name of an enum value
+        for key, value in cell.get("attributes", {}).items():
+            if key.startswith("enum_value_") and isinstance(value, str):
+                code = key[len("enum_value_"):]
+                if code and set(code) <= set("01"):
+                    self.enum[int(code, 2)] = plain(value.strip())
+
+        self.reset_label = None
+        self.fixed = {}                # bits with a known value (no reset)
+        arst = cell["connections"].get("ARST", ["0"])[0]
+        if isinstance(arst, int):
+            high = number(par.get("ARST_POLARITY", "1"))
+            self.reset_label = module.literal(arst)[0 if high else 1]
+            self.fixed[arst] = 0 if high else 1
+
+    def find_sync_reset(self):
+        """An input that sends every state to the same one is a reset."""
+        states = {t[0] for t in self.transitions}
+        candidates = []
+        for bit in self.inputs:
+            if not isinstance(bit, int):
+                continue
+            for level in (1, 0):
+                active = [t for t in self.transitions
+                          if t[1].get(bit, level) == level]
+                targets = {t[2] for t in active}
+                if len(targets) != 1 or {t[0] for t in active} != states:
+                    continue
+                if not any(bit in t[1] for t in self.transitions):
+                    continue
+                target = targets.pop()
+                if self.reset is not None and target != self.reset:
+                    continue
+                name = self.module.literal(bit)[0]
+                likely = re.search(r"rst|reset|clr|clear|init", name, re.I)
+                candidates.append((not likely, bit, level, target))
+        if not candidates or self.reset_label:
+            return
+        _, bit, level, target = min(candidates)
+        self.reset = target
+        self.reset_label = self.module.literal(bit)[1 - level]
+        self.fixed[bit] = 1 - level
+        kept = []
+        for source, cube, target, outs in self.transitions:
+            if cube.get(bit, 1 - level) == level:
+                continue
+            cube = {b: v for b, v in cube.items() if b != bit}
+            kept.append((source, cube, target, outs))
+        self.transitions = kept
+
+    def state_names(self):
+        """Names of the states from an enum or from the parameters of the
+        module."""
+        if all(code in self.enum for code in self.codes):
+            return [self.enum[code] for code in self.codes]
+        constants = self.module.constants
+        names = {}
+        for round_ in (0, 1):
+            sure = [line for name, (_, line) in names.items()]
+            middle = sorted(sure)[len(sure) // 2] if sure else None
+            for state, code in enumerate(self.codes):
+                if state in names:
+                    continue
+                found = [c for c in constants if c[1] == code]
+                exact = [c for c in found if c[2] == self.width]
+                found = exact or found
+                if len(found) == 1 or (round_ and found):
+                    if middle is not None:
+                        found.sort(key=lambda c: abs(c[3] - middle))
+                    names[state] = (plain(found[0][0]), found[0][3])
+        result = []
+        for state, code in enumerate(self.codes):
+            result.append(names[state][0] if state in names else "S%d" % code)
+        if len(set(result)) != len(result):
+            result = ["S%d" % code for code in self.codes]
+        return result
+
+
+# --------------------------------------------------------------------------
+# Outputs and labels
+# --------------------------------------------------------------------------
+
+def merge_cubes(cubes):
+    """Simplify a sum of products given as a list of {bit: value}."""
+    cubes = [dict(c) for c in {tuple(sorted(c.items())) for c in cubes}]
+    changed = True
+    while changed:
+        changed = False
+        for a in cubes:
+            for b in cubes:
+                if a is b:
+                    continue
+                if all(b.get(k) == v for k, v in a.items()):
+                    cubes.remove(b)                   # a covers b
+                    changed = True
+                    break
+                differ = [k for k in a if k in b and a[k] != b[k]]
+                if len(differ) != 1:
+                    continue
+                rest = {k: v for k, v in a.items() if k != differ[0]}
+                if all(b.get(k) == v for k, v in rest.items()):
+                    del b[differ[0]]                  # x + !x y = x + y
+                    changed = True
+                    break
+            if changed:
+                break
+    return cubes
+
+
+class Diagram:
+    """States, labels and edges of one machine, ready to be drawn."""
+
+    def __init__(self, machine, wanted=None, self_loops=False):
+        module = machine.module
+        self.machine = machine
+        self.names = machine.state_names()
+        self.cone = module.fanout(b for b in machine.outputs
+                                  if isinstance(b, int))
+        known = set(machine.outputs) | set(machine.fixed)
+        self.targets = self.choose_targets(known, wanted)
+        self.input_bits = set()
+        self.unknown = set()
+
+        # an input of the machine that depends on its own outputs cannot be
+        # traced back any further
+        module.stops = {bit for bit in machine.inputs
+                        if bit in module.driver and
+                        module.driver[bit][0] in self.cone}
+
+        rows = []                # (source, cube, target, {output: value})
+        for state in range(len(self.names)):
+            mine = [t for t in machine.transitions if t[0] == state]
+            self.split(mine, {}, rows)
+        self.drop_next_state(rows)
+
+        # Moore outputs: the same value on all transitions out of a state
+        self.moore = {}
+        for state in range(len(self.names)):
+            mine = [r[3] for r in rows if r[0] == state]
+            self.moore[state] = {
+                name: mine[0][name] for name, _ in self.targets
+                if mine and all(r[name] == mine[0][name] for r in mine)}
+
+        groups = {}
+        for source, cube, target, values in rows:
+            mealy = tuple((name, values[name]) for name, _ in self.targets
+                          if name not in self.moore[source] and values[name])
+            groups.setdefault((source, target), {}).setdefault(mealy, []).append(cube)
+        self.edges = {}          # (source, target) -> label lines
+        for (source, target), by_output in groups.items():
+            lines = []
+            for mealy, cubes in by_output.items():
+                if source == target and not mealy and not self_loops:
+                    continue
+                cubes = merge_cubes(cubes)
+                for cube in cubes:
+                    self.input_bits.update(cube)
+                terms = sorted(self.cube_text(c) for c in cubes)
+                condition = " | ".join(terms)
+                if len(condition) > 30:          # one alternative per line
+                    condition = " |\n".join(terms)
+                outputs = ", ".join(self.output_text(n, v) for n, v in mealy)
+                lines.extend((condition + (" / " + outputs if outputs else
+                                           "")).split("\n"))
+            if lines:
+                self.edges[(source, target)] = lines
+
+    def choose_targets(self, known, wanted):
+        """Public signals that the machine controls: (name, bits)."""
+        module, machine = self.machine.module, self.machine
+        inputs = set(machine.inputs)
+        targets, seen = [], set()
+        def declared(name):
+            bits = [b for b in module.nets[name] if isinstance(b, int)]
+            return (name not in module.ports, min(bits or [0]), name)
+
+        for name in sorted(module.nets, key=declared):
+            bits = module.nets[name]
+            short = plain(name)
+            if wanted is not None and short not in wanted:
+                continue
+            if tuple(bits) in seen:
+                continue
+            driven = all(isinstance(b, int) and (
+                b in machine.outputs or
+                (b in module.driver and module.driver[b][0] in self.cone))
+                for b in bits)
+            if not driven:
+                if wanted is not None:
+                    warn("signal '%s' does not depend on the state only; "
+                         "skipped" % short)
+                continue
+            free = module.leaves(bits, self.cone, known)
+            wide = [b for b in free if b not in inputs and not module.narrow(b)]
+            if wanted is None and (wide or len(free - inputs) > 6):
+                continue
+            seen.add(tuple(bits))
+            targets.append((short, bits))
+        if wanted is not None:
+            for short in wanted:
+                if short not in [t[0] for t in targets]:
+                    warn("no usable signal named '%s'" % short)
+        return targets
+
+    def split(self, mine, cube, rows):
+        """Rows for the transitions of one state under a condition.
+
+        The condition is a value for some of the signals that the machine and
+        its outputs depend on. It is split in two on one more signal as long
+        as it does not decide the transition that is taken or the value of an
+        output."""
+        module, machine = self.machine.module, self.machine
+        env = dict(machine.fixed)
+        env.update(cube)
+        memo, touched = {}, set()
+        possible, sure = [], True
+        for transition in mine:
+            match = True
+            for bit, want in transition[1].items():
+                got = module.value(bit, env, self.cone, memo, touched)
+                if got is None:
+                    match = None
+                elif got != want:
+                    match = False
+                    break
+            if match is not False:
+                possible.append(transition)
+                sure = sure and match
+        if not possible:
+            return
+        values = {}
+        if len(possible) == 1 or not touched:
+            source, _, target, outs = possible[0]
+            env.update((bit, value or 0) for bit, value in
+                       zip(machine.outputs, outs) if isinstance(bit, int))
+            memo = {}
+            for name, bits in self.targets:
+                got = [module.value(b, env, self.cone, memo, touched)
+                       for b in bits]
+                values[name] = (None if None in got else
+                                sum(v << i for i, v in enumerate(got)))
+            sure = (sure or not touched) and None not in values.values()
+        if (len(possible) > 1 or not sure) and touched:
+            if len(rows) > MAX_SPLITS:
+                fail("the machine depends on too many signals; choose the "
+                     "outputs to draw with --outputs")
+            bit = min(touched)
+            for level in (0, 1):
+                wider = dict(cube)
+                wider[bit] = level
+                self.split(mine, wider, rows)
+            return
+        for name, value in values.items():
+            if value is None and name not in self.unknown:
+                self.unknown.add(name)
+                warn("cannot work out '%s' in all states; unknown values "
+                     "are drawn as 0" % name)
+        rows.append((source, cube, target,
+                     {n: v or 0 for n, v in values.items()}))
+
+    def drop_next_state(self, rows):
+        """A signal that always holds the code of the next state is not an
+        output."""
+        codes = self.machine.codes
+        for name, bits in list(self.targets):
+            if len(codes) > 1 and all(r[3][name] == codes[r[2]] for r in rows):
+                self.targets.remove((name, bits))
+
+    def cube_text(self, cube):
+        module = self.machine.module
+        order = {bit: i for i, bit in enumerate(self.machine.inputs)}
+        parts, used = [], set()
+        # comparisons of the same two operands, to drop what another implies
+        compared = {}
+        for bit in cube:
+            found = module.comparison(bit)
+            if found:
+                op = found[1] if cube[bit] else NEGATED[found[1]]
+                compared.setdefault((found[0], found[2]), set()).add(op)
+        equal = {left for (left, right), ops in compared.items()
+                 if "==" in ops and right.isdigit()}
+        for bit in sorted(cube, key=lambda b: (order.get(b, len(order)), b)):
+            if bit in used:
+                continue
+            found = module.comparison(bit)
+            if found:
+                left, op, right = found
+                if not cube[bit]:
+                    op = NEGATED[op]
+                ops = compared[(left, right)]
+                if op == "!=" and (ops & {"<", ">", "<=", ">="} or (
+                        left in equal and right.isdigit())):
+                    continue          # implied by another condition
+                if op in ("<=", ">=") and "!=" in ops:
+                    op = op[0]
+                parts.append("%s %s %s" % (left, op, right))
+                continue
+            if bit in module.public and module.public[bit][2] > 1:
+                name = module.public[bit][0]
+                bits = module.nets[name]
+                if all(b in cube for b in bits):     # the whole word is given
+                    used.update(bits)
+                    value = sum(cube[b] << i for i, b in enumerate(bits))
+                    parts.append("%s=%d" % (plain(name), value))
+                    continue
+            parts.append(plain(module.literal(bit)[1 - cube[bit]]))
+        return " & ".join(parts)
+
+    def output_text(self, name, value):
+        width = len(dict(self.targets)[name])
+        if width == 1:
+            return name
+        return "%s=%s" % (name, value if value < 10 else hex(value))
+
+    def state_label(self, state):
+        outputs = [self.output_text(name, value) for name, value in
+                   self.moore[state].items() if value]
+        return self.names[state], ", ".join(outputs)
+
+    def order(self):
+        """States in breadth-first order from the reset state."""
+        start = self.machine.reset if self.machine.reset is not None else 0
+        seen, queue = [start], [start]
+        while queue:
+            state = queue.pop(0)
+            for source, _, target, _ in self.machine.transitions:
+                if source == state and target not in seen:
+                    seen.append(target)
+                    queue.append(target)
+        seen.extend(s for s in range(len(self.names)) if s not in seen)
+        return seen
+
+
+# --------------------------------------------------------------------------
+# Layout
+# --------------------------------------------------------------------------
+
+def place(diagram, layout, radius):
+    """Coordinates in centimetres for each state."""
+    states = diagram.order()
+    count = len(states)
+    # distance between two states: room for the longest label
+    longest = max([text_box(lines, 0.14, 0.3)[0]
+                   for edge, lines in diagram.edges.items()
+                   if edge[0] != edge[1]] or [0])
+    step = max(3.4, 2 * max(radius.values()) + 0.8 * longest + 0.6)
+    if layout == "circle" and count == 2:
+        layout = "row"
+    if layout == "row":
+        return {s: (step * i, 0.0) for i, s in enumerate(states)}
+    if layout == "column":
+        return {s: (0.0, -2.8 * i) for i, s in enumerate(states)}
+    if count == 1:
+        return {states[0]: (0.0, 0.0)}
+    states = circle_order(diagram, states)
+    size = step / (2 * math.sin(math.pi / count))
+    positions = {}
+    for i, state in enumerate(states):
+        angle = math.radians(90 - 360.0 * i / count)
+        positions[state] = (size * math.cos(angle), size * math.sin(angle))
+    return positions
+
+
+def circle_order(diagram, states):
+    """Order on the circle that keeps connected states close together."""
+    if not 3 < len(states) <= 8:
+        return states
+    count = len(states)
+    edges = [e for e in diagram.edges if e[0] != e[1]]
+    best, best_cost = states, None
+    for rest in itertools.permutations(states[1:]):
+        index = {s: i for i, s in enumerate((states[0],) + rest)}
+        cost = 0
+        for source, target in edges:
+            step = (index[target] - index[source]) % count
+            cost += min(step, count - step)
+        if best_cost is None or cost < best_cost:
+            best, best_cost = [states[0]] + list(rest), cost
+    return best
+
+
+def place_dot(diagram, radius):
+    """Layout by Graphviz: positions of the states, the route of each edge
+    as the points of a Bezier spline, and the place of each label."""
+    if shutil.which("dot") is None:
+        return None
+
+    def inch(value):
+        return "%.3f" % (value / 2.54)
+
+    lines = ["digraph fsm {", "nodesep=0.45; ranksep=0.5; splines=true;",
+             "node [shape=circle, fixedsize=true, label=\"\"];",
+             "edge [arrowhead=none, fontname=\"Courier\", fontsize=6.6];"]
+    for state in diagram.order():
+        lines.append("s%d [width=%s];" % (state, inch(2 * radius[state])))
+    for edge, text in diagram.edges.items():
+        # a label of the same size, for dot to make room for it
+        label = "\\n".join("x" * (len(line) + 1) for line in text)
+        lines.append("s%d -> s%d [label=\"%s\"];" % (edge + (label,)))
+    lines.append("}")
+    run = subprocess.run(["dot", "-Tplain"], input="\n".join(lines),
+                         capture_output=True, text=True)
+    if run.returncode != 0:
+        return None
+    positions, routes, places = {}, {}, {}
+    for line in run.stdout.splitlines():
+        part = line.split()
+        if not part:
+            continue
+        if part[0] == "node":
+            positions[int(part[1][1:])] = (2.54 * float(part[2]),
+                                           2.54 * float(part[3]))
+        elif part[0] == "edge":
+            edge = (int(part[1][1:]), int(part[2][1:]))
+            count = int(part[3])
+            numbers = [2.54 * float(v) for v in part[4:4 + 2 * count]]
+            routes[edge] = list(zip(numbers[0::2], numbers[1::2]))
+            if diagram.edges[edge] != [""]:      # label text, then its place
+                places[edge] = (2.54 * float(part[5 + 2 * count]),
+                                2.54 * float(part[6 + 2 * count]))
+    if len(positions) != len(radius) or len(routes) != len(diagram.edges):
+        return None
+    left = min(x for x, _ in positions.values())
+    top = max(y for _, y in positions.values())
+
+    def move(point):
+        return point[0] - left, point[1] - top
+
+    return ({s: move(p) for s, p in positions.items()},
+            {e: [move(p) for p in route] for e, route in routes.items()},
+            {e: move(p) for e, p in places.items()})
+
+
+def gap(a, b):
+    """Smallest difference between two angles in degrees."""
+    return abs((a - b + 180) % 360 - 180)
+
+
+def free_direction(state, positions, taken, choices):
+    """The choice that is farthest from the used directions of a state."""
+    x, y = positions[state]
+    cx = sum(p[0] for p in positions.values()) / len(positions)
+    cy = sum(p[1] for p in positions.values()) / len(positions)
+    if math.hypot(x - cx, y - cy) > 1e-6:
+        outward = math.degrees(math.atan2(y - cy, x - cx))
+    else:
+        outward = choices[0]
+
+    def score(angle):
+        room = min([gap(angle, t) for t in taken] or [180])
+        return (-min(room, 90), round(gap(angle, outward)),
+                choices.index(angle))
+
+    return min(choices, key=score)
+
+
+def bend(source, target, positions, radius, edges):
+    """Bend of an edge in degrees (left is positive): around a state on the
+    way, or to keep clear of the reverse edge."""
+    if (target, source) in edges:
+        return 15
+    (x1, y1), (x2, y2) = positions[source], positions[target]
+    dx, dy = x2 - x1, y2 - y1
+    length = math.hypot(dx, dy)
+    for other, (x, y) in positions.items():
+        if other in (source, target):
+            continue
+        along = ((x - x1) * dx + (y - y1) * dy) / (length * length)
+        if not 0 < along < 1:
+            continue
+        side = (dx * (y - y1) - dy * (x - x1)) / length
+        if abs(side) < radius[other] + 0.3:
+            return -40 if side > 1e-6 else 40
+    return 0
+
+
+def unit(angle):
+    return math.cos(math.radians(angle)), math.sin(math.radians(angle))
+
+
+class Curve:
+    """The path of an edge between the borders of two states, as TikZ draws
+    it for 'bend left'."""
+
+    def __init__(self, a, b, radius_a, radius_b, angle):
+        phi = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+        out, back = unit(phi + angle), unit(phi + 180 - angle)
+        self.p0 = (a[0] + radius_a * out[0], a[1] + radius_a * out[1])
+        self.p3 = (b[0] + radius_b * back[0], b[1] + radius_b * back[1])
+        reach = math.hypot(self.p3[0] - self.p0[0], self.p3[1] - self.p0[1])
+        reach *= 0.3915 if angle else 1 / 3.0
+        self.p1 = (self.p0[0] + reach * out[0], self.p0[1] + reach * out[1])
+        self.p2 = (self.p3[0] + reach * back[0], self.p3[1] + reach * back[1])
+
+    def point(self, t):
+        u = 1 - t
+        w = (u ** 3, 3 * u * u * t, 3 * u * t * t, t ** 3)
+        pts = (self.p0, self.p1, self.p2, self.p3)
+        return (sum(k * p[0] for k, p in zip(w, pts)),
+                sum(k * p[1] for k, p in zip(w, pts)))
+
+    def normal(self, t):
+        """Unit vector to the left of the direction of travel."""
+        (x1, y1), (x2, y2) = self.point(max(t - 0.01, 0)), self.point(min(t + 0.01, 1))
+        length = math.hypot(x2 - x1, y2 - y1) or 1
+        return -(y2 - y1) / length, (x2 - x1) / length
+
+    def samples(self):
+        return [self.point(i / 24.0) for i in range(25)]
+
+
+def text_box(lines, char, line):
+    """Rough width and height in centimetres of a few lines of text."""
+    return max(len(text) for text in lines) * char + 0.16, len(lines) * line + 0.16
+
+
+def box_beside(point, direction, size):
+    """A box of the given size that touches a point, on one side of it."""
+    reach = (abs(direction[0]) * size[0] + abs(direction[1]) * size[1]) / 2
+    x, y = point[0] + direction[0] * reach, point[1] + direction[1] * reach
+    return (x - size[0] / 2, y - size[1] / 2, x + size[0] / 2, y + size[1] / 2)
+
+
+def box_auto(point, normal, size):
+    """The box of a label that TikZ places with 'auto' at a point of a path.
+
+    TikZ anchors the label at a corner, or at the middle of a side where the
+    path is horizontal or vertical."""
+    dx = 0 if abs(normal[0]) < 0.05 else math.copysign(size[0] / 2, normal[0])
+    dy = 0 if abs(normal[1]) < 0.05 else math.copysign(size[1] / 2, normal[1])
+    x, y = point[0] + dx, point[1] + dy
+    return (x - size[0] / 2, y - size[1] / 2, x + size[0] / 2, y + size[1] / 2)
+
+
+def boxes_overlap(a, b, margin=0.04):
+    return (a[0] < b[2] + margin and b[0] < a[2] + margin and
+            a[1] < b[3] + margin and b[1] < a[3] + margin)
+
+
+def box_hits_circle(box, centre, radius):
+    x = min(max(centre[0], box[0]), box[2])
+    y = min(max(centre[1], box[1]), box[3])
+    return math.hypot(x - centre[0], y - centre[1]) < radius
+
+
+class Labels:
+    """Places the labels of the edges where they overlap nothing else."""
+
+    CHOICES = [(0.5, 1), (0.5, -1), (0.38, 1), (0.62, 1), (0.38, -1),
+               (0.62, -1), (0.27, 1), (0.73, 1), (0.27, -1), (0.73, -1),
+               (0.17, 1), (0.83, 1), (0.17, -1), (0.83, -1)]
+
+    def __init__(self):
+        self.circles = []       # (centre, radius): states and loops
+        self.boxes = []         # labels and the reset arrow
+        self.curves = {}        # edge -> Curve
+
+    def penalty(self, box, own):
+        count = 10 * sum(box_hits_circle(box, c, r) for c, r in self.circles)
+        count += 10 * sum(boxes_overlap(box, other) for other in self.boxes)
+        for edge, curve in self.curves.items():
+            if edge != own and any(
+                    box[0] - 0.03 < x < box[2] + 0.03 and
+                    box[1] - 0.03 < y < box[3] + 0.03
+                    for x, y in curve.samples()):
+                count += 5
+        return count
+
+    def place(self, edge, size):
+        """(position on the edge, side) for a label of the given size."""
+        curve = self.curves[edge]
+        best = None
+        for index, (t, side) in enumerate(self.CHOICES):
+            nx, ny = curve.normal(t)
+            box = box_auto(curve.point(t), (side * nx, side * ny), size)
+            cost = (self.penalty(box, edge), index)
+            if best is None or cost < best[0]:
+                best = (cost, t, side, box)
+            if cost[0] == 0:
+                break
+        self.boxes.append(best[3])
+        return best[1], best[2]
+
+
+# --------------------------------------------------------------------------
+# TikZ
+# --------------------------------------------------------------------------
+
+TEX = {"\\": r"\textbackslash{}", "_": r"\_", "&": r"\&", "%": r"\%",
+       "#": r"\#", "$": r"\$", "{": r"\{", "}": r"\}",
+       "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
+       "<": r"\textless{}", ">": r"\textgreater{}", "|": r"\textbar{}"}
+
+
+def tex(text):
+    return "".join(TEX.get(char, char) for char in text)
+
+
+def coordinate(value):
+    text = "%.2f" % value
+    text = text.rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
+
+
+def node_names(names):
+    result, used = {}, set()
+    for state, name in enumerate(names):
+        base = re.sub(r"[^a-z0-9]", "", name.lower()) or "s"
+        if base[0].isdigit():
+            base = "s" + base
+        short, n = base, 2
+        while short in used:
+            short, n = "%s%d" % (base, n), n + 1
+        used.add(short)
+        result[state] = short
+    return result
+
+
+def draw(diagram, layout, source_name, inline=True):
+    machine = diagram.machine
+    nodes = node_names(diagram.names)
+    module = machine.module
+    order = diagram.order()
+
+    radius = {}
+    for state in order:
+        name, moore = diagram.state_label(state)
+        width, height = text_box([name] + ([moore] if moore else []),
+                                 0.2, 0.4)
+        radius[state] = max(0.58, math.hypot(width - 0.16, height - 0.16) / 2
+                            + 0.06)
+
+    routes = places = None
+    if layout == "auto":
+        layout = ("dot" if len(order) > 4 and shutil.which("dot")
+                  else "circle")
+    if layout == "dot":
+        routed = place_dot(diagram, radius)
+        if routed:
+            positions, routes, places = routed
+        else:
+            warn("cannot run Graphviz 'dot'; using the circle layout")
+            layout = "circle"
+    if routes is None:
+        positions = place(diagram, layout, radius)
+    labels = Labels()
+    for state in order:
+        labels.circles.append((positions[state], radius[state]))
+
+    # edges between different states, and the directions they use
+    bends = {}
+    taken = {s: [] for s in positions}
+    for edge in diagram.edges:
+        source, target = edge
+        if routes is not None:        # directions of the two ends of a route
+            for state, near in ((source, routes[edge][1]),
+                                (target, routes[edge][-2])):
+                taken[state].append(math.degrees(math.atan2(
+                    near[1] - positions[state][1],
+                    near[0] - positions[state][0])))
+            continue
+        if source == target:
+            continue
+        bends[edge] = bend(source, target, positions, radius, diagram.edges)
+        (x1, y1), (x2, y2) = positions[source], positions[target]
+        angle = math.degrees(math.atan2(y2 - y1, x2 - x1))
+        taken[source].append(angle + bends[edge])
+        taken[target].append(angle + 180 - bends[edge])
+        labels.curves[edge] = Curve(positions[source], positions[target],
+                                    radius[source], radius[target],
+                                    bends[edge])
+
+    def beside(state, angle, distance, size):
+        x, y = positions[state]
+        dx, dy = unit(angle)
+        reach = radius[state] + distance
+        return box_beside((x + reach * dx, y + reach * dy), (dx, dy), size)
+
+    # loops go where a state has room; their labels are at the far end
+    loops = {}
+    for edge in diagram.edges:
+        source, target = edge
+        if source != target or routes is not None:
+            continue
+        angle = free_direction(source, positions, taken[source],
+                               [90, 0, 270, 180, 45, 135, 315, 225])
+        loops[source] = angle
+        taken[source].append(angle)
+        dx, dy = unit(angle)
+        reach = radius[source] + 0.4
+        labels.circles.append(((positions[source][0] + reach * dx,
+                                positions[source][1] + reach * dy), 0.45))
+        labels.boxes.append(beside(source, angle, 0.85, text_box(
+            diagram.edges[edge], 0.14, 0.3)))
+
+    side = None
+    if machine.reset is not None:
+        angle = free_direction(machine.reset, positions, taken[machine.reset],
+                               [180, 90, 0, 270])
+        side = {180: "left", 90: "top", 0: "right", 270: "bottom"}[angle]
+        labels.boxes.append(beside(machine.reset, angle, 0, (0.3, 0.3)))
+        labels.boxes.append(beside(machine.reset, angle, 0.3, (0.3, 0.3)))
+        if machine.reset_label:
+            labels.boxes.append(beside(machine.reset, angle, 0.6, text_box(
+                [machine.reset_label], 0.14, 0.3)))
+
+    inputs = sorted({plain(module.literal(b)[0]) for b in diagram.input_bits})
+    outputs = [name for name, _ in diagram.targets]
+    out = ["% Generated by rtl2fsm.py from " + source_name + ": state register",
+           "%% '%s' of module '%s'." % (machine.name, plain(module.name))]
+    if inputs:
+        out.append("% Inputs: " + ", ".join(inputs) + ".")
+    if outputs:
+        out.append("% Outputs: " + ", ".join(outputs) +
+                   "; outputs that are not listed are 0.")
+    out.append(r"\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]")
+    state_style = "fsm_state" if inline else "rtl_state"
+    edge_style = "fsm_transition" if inline else "rtl_transition"
+    for state in order:
+        name, moore = diagram.state_label(state)
+        style = state_style
+        if state == machine.reset and not inline:
+            style = "rtl_state_init"
+            if machine.reset_label:
+                style += "={%s}" % tex(machine.reset_label)
+            if side != "left":
+                style += ", rtl_init_from=" + side
+        text = tex(name) + (r"\\" + tex(moore) if moore else "")
+        x, y = positions[state]
+        out.append("\t\\node[%s] (%s) at (%s,%s) {%s};" % (
+            style, nodes[state], coordinate(x), coordinate(y), text))
+    if inline and machine.reset is not None:
+        anchor, shift, text_anchor = INIT[side]
+        text = ""
+        if machine.reset_label:
+            text = " node[anchor=%s] {%s}" % (text_anchor,
+                                              tex(machine.reset_label))
+        out.append("\t\\draw[fsm_init] ([%s]%s.%s)%s -- (%s.%s);" % (
+            shift, nodes[machine.reset], anchor, text, nodes[machine.reset],
+            anchor))
+
+    if diagram.edges and routes is not None:
+        def at(point):
+            return "(%s,%s)" % (coordinate(point[0]), coordinate(point[1]))
+
+        for edge in sorted(diagram.edges, key=lambda e: (order.index(e[0]),
+                                                         order.index(e[1]))):
+            route = routes[edge]
+            path = "(%s)" % nodes[edge[0]]
+            for i in range(1, len(route) - 2, 3):
+                last = i + 2 == len(route) - 1
+                path += " .. controls %s and %s .. %s" % (
+                    at(route[i]), at(route[i + 1]),
+                    "(%s)" % nodes[edge[1]] if last else at(route[i + 2]))
+            out.append("\t\\draw[%s] %s;" % (edge_style, path))
+            if edge in places:
+                out.append("\t\\node[%s, auto=false] at %s {%s};"
+                           % (edge_style, at(places[edge]), r"\\".join(
+                               tex(line) for line in diagram.edges[edge])))
+    elif diagram.edges:
+        # short edges have the least room for a label: place those first
+        placed = {}
+        for edge in sorted(labels.curves, key=lambda e: math.hypot(
+                positions[e[0]][0] - positions[e[1]][0],
+                positions[e[0]][1] - positions[e[1]][1])):
+            placed[edge] = labels.place(edge, text_box(diagram.edges[edge],
+                                                       0.14, 0.3))
+        out.append("\t\\path[%s]" % edge_style)
+        ordered = sorted(diagram.edges, key=lambda e: (order.index(e[0]),
+                                                       order.index(e[1])))
+        for edge in ordered:
+            source, target = edge
+            label = r"\\".join(tex(line) for line in diagram.edges[edge])
+            if source == target:
+                angle = loops[source]
+                options = "out=%d, in=%d, loop" % (angle + 15, angle - 15)
+                node = ["anchor=%d" % ((angle + 180) % 360)]
+            else:
+                options = ""
+                if bends[edge]:
+                    options = "bend %s=%d" % (
+                        "left" if bends[edge] > 0 else "right",
+                        abs(bends[edge]))
+                t, where = placed[edge]
+                node = (["swap"] if where < 0 else []) + (
+                    ["pos=%s" % coordinate(t)] if t != 0.5 else [])
+            if label:
+                label = "node%s {%s} " % (
+                    "[%s]" % ", ".join(node) if node else "", label)
+            out.append("\t(%s) edge%s %s(%s)" % (
+                nodes[source], "[%s]" % options if options else "", label,
+                nodes[target]))
+        out[-1] += ";"
+    out.append(r"\end{tikzpicture}")
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Draw the state machines of a Verilog design as TikZ "
+                    "pictures.",
+        epilog="Yosys passes: read_verilog -pwires; hierarchy; " + PASSES +
+               "; write_json")
+    parser.add_argument("files", nargs="*", help="Verilog source files")
+    parser.add_argument("--json", metavar="FILE",
+                        help="read a Yosys JSON netlist and do not run Yosys")
+    parser.add_argument("--top", metavar="MODULE", help="top module")
+    parser.add_argument("--sv", action="store_true",
+                        help="read the files as SystemVerilog")
+    parser.add_argument("--fsm", metavar="NAME",
+                        help="draw only the machine with this state register")
+    parser.add_argument("--list", action="store_true",
+                        help="list the state machines and stop")
+    parser.add_argument("--outputs", metavar="A,B",
+                        help="signals to draw as outputs (default: the "
+                             "signals that depend only on the state and on "
+                             "conditions)")
+    parser.add_argument("--self-loops", action="store_true",
+                        help="draw the transitions that stay in a state and "
+                             "set no output")
+    parser.add_argument("--layout", default="auto",
+                        choices=["auto", "circle", "row", "column", "dot"],
+                        help="placement of the states. dot uses Graphviz for "
+                             "the states and the routes of the edges. "
+                             "Default: circle up to 4 states, dot above that "
+                             "if Graphviz is installed")
+    parser.add_argument("--styles", default="inline",
+                        choices=["inline", "package"],
+                        help="inline (default): the output defines the "
+                             "styles it uses and needs only TikZ. package: "
+                             "the output uses the styles of the "
+                             "register-transfer-level LaTeX package")
+    parser.add_argument("--standalone", action="store_true",
+                        help="write a complete document, not only the picture")
+    parser.add_argument("--yosys", default="yosys", metavar="PATH",
+                        help="Yosys executable")
+    parser.add_argument("-o", "--output", metavar="FILE",
+                        help="output file (default: standard output)")
+    args = parser.parse_args()
+
+    if args.json:
+        with open(args.json) as handle:
+            design = json.load(handle)
+        source_name = os.path.basename(args.json)
+    elif args.files:
+        design = run_yosys(args.files, args.top, args.sv, args.yosys)
+        source_name = ", ".join(os.path.basename(f) for f in args.files)
+    else:
+        parser.error("give Verilog files or --json")
+
+    machines = []
+    for mname, data in design.get("modules", {}).items():
+        module = Module(mname, data)
+        for cname, cell in module.cells.items():
+            if cell["type"] == "$fsm":
+                machines.append(Machine(module, cname))
+    if not machines:
+        fail("Yosys found no state machine. It looks for a register that is "
+             "only compared with constants and assigned constants; mark the "
+             "register with (* fsm_encoding = \"auto\" *) to force it.")
+    if args.list:
+        for machine in machines:
+            print("%s in module %s: %d states" % (
+                machine.name, plain(machine.module.name), len(machine.codes)))
+        return
+    if args.fsm:
+        machines = [m for m in machines if m.name == args.fsm]
+        if not machines:
+            fail("no state machine named '%s' (see --list)" % args.fsm)
+
+    wanted = None
+    if args.outputs is not None:
+        wanted = [name for name in args.outputs.split(",") if name]
+    inline = args.styles == "inline"
+    pictures = []
+    for machine in machines:
+        machine.find_sync_reset()
+        diagram = Diagram(machine, wanted, args.self_loops)
+        pictures.append(draw(diagram, args.layout, source_name, inline))
+    text = "\n\n".join(pictures) + "\n"
+    if inline:
+        setup = "\\usetikzlibrary{%s}\n%s\n" % (LIBRARIES, STYLES)
+    else:
+        setup = "\\usepackage{register-transfer-level}\n"
+    if args.standalone:
+        text = ("\\documentclass[tikz, border=10pt]{standalone}\n" + setup +
+                "\n\\begin{document}\n\n" + text + "\n\\end{document}\n")
+    elif inline:
+        text = ("% The pictures need \\usepackage{tikz} and the lines below, "
+                "once per document.\n" + setup + "\n" + text)
+    if args.output:
+        with open(args.output, "w") as handle:
+            handle.write(text)
+    else:
+        sys.stdout.write(text)
+
+
+if __name__ == "__main__":
+    main()

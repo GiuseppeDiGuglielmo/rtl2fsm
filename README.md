@@ -1,0 +1,140 @@
+# rtl2fsm
+
+Draws the state machines of a Verilog or SystemVerilog design as TikZ pictures for LaTeX.
+
+It runs [Yosys](https://github.com/YosysHQ/yosys) to find and extract the state machines, then writes one `tikzpicture` per machine: named states, transitions labelled with their conditions, and Moore and Mealy outputs. The output is ordinary TikZ code that you can paste into a paper or a slide and edit by hand.
+
+It draws the controller only. The datapath is not drawn; see [what is missing](#what-is-missing).
+
+## Example
+
+[`tests/designs/ctrl.v`](tests/designs/ctrl.v) is the controller of an accumulator:
+
+```verilog
+localparam [1:0] IDLE = 2'd0, RUN = 2'd1, DONE = 2'd2;
+...
+case (state)
+	IDLE: begin
+		en = 1'b1;
+		if (start) next = RUN;
+	end
+	RUN: begin
+		if (eq) next = DONE;
+		else begin en = 1'b1; sel = 1'b1; end
+	end
+	DONE: if (!start) next = IDLE;
+endcase
+```
+
+```
+python3 rtl2fsm.py tests/designs/ctrl.v --standalone -o ctrl.tex
+pdflatex ctrl.tex
+```
+
+<img src="docs/ctrl.png" width="320" alt="State diagram with the states IDLE, RUN and DONE">
+
+The picture is this code:
+
+```latex
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
+	\node[fsm_state] (idle) at (0,1.96) {IDLE\\en};
+	\node[fsm_state] (run) at (1.7,-0.98) {RUN};
+	\node[fsm_state] (done) at (-1.7,-0.98) {DONE};
+	\draw[fsm_init] ([yshift=0.6cm]idle.north) node[anchor=south] {rst} -- (idle.north);
+	\path[fsm_transition]
+	(idle) edge node {start} (run)
+	(run) edge[out=330, in=300, loop] node[anchor=135] {!eq / en, sel} (run)
+	(run) edge node {eq} (done)
+	(done) edge node {!start} (idle);
+\end{tikzpicture}
+```
+
+A larger machine, the UART receiver in [`tests/designs/uart.v`](tests/designs/uart.v), placed by Graphviz:
+
+<img src="docs/uart.png" width="520" alt="State diagram of a UART receiver with six states">
+
+## Install
+
+The tool is one Python file with no Python dependencies. Copy `rtl2fsm.py` or clone the repository.
+
+- **Python 3** and **Yosys** are required.
+- **Graphviz** is needed only for the `dot` layout.
+- **LaTeX with TikZ** compiles the pictures.
+
+It was developed with Python 3.12, Yosys 0.69 and TeX Live 2025. Which older versions work is [not known yet](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10).
+
+## Use
+
+```
+python3 rtl2fsm.py [options] file.v ...
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-o FILE` | Output file. The default is the standard output. |
+| `--standalone` | Writes a complete document, not only the picture. |
+| `--top MODULE` | Top module of the design. |
+| `--sv` | Reads the files as SystemVerilog. |
+| `--list` | Lists the state machines that were found and stops. |
+| `--fsm NAME` | Draws only the machine with this state register. |
+| `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions. |
+| `--self-loops` | Also draws the transitions that stay in a state and set no output. |
+| `--layout NAME` | `circle`, `row`, `column` or `dot`. The default is a circle up to four states and `dot` above that. |
+| `--styles NAME` | `inline` (default): the output defines the three styles it uses and needs only TikZ. `package`: the output uses the styles of the [register-transfer-level](https://github.com/lukasrumpel/register-transfer-level) LaTeX package. |
+| `--json FILE` | Reads a netlist that Yosys already wrote and does not run Yosys. |
+| `--yosys PATH` | Yosys executable, if it is not on the `PATH`. |
+
+Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzset` lines that the pictures need. Put them in your preamble once.
+
+## What the picture shows
+
+- **States** have the name of the parameter or enum value that holds their code, or `S<code>` if there is none.
+- **Conditions** are written with the signals they read: a named signal, or a comparison such as `a == b`. `!` is not, `&` is and, `|` is or.
+- **Outputs** are written in a state if they are set on every transition that leaves it (Moore), and after a slash on the transition otherwise (Mealy). Outputs that are not listed are 0.
+- **Reset**: a synchronous reset is the arrow into the reset state, not a transition out of every state.
+- **Self-loops** that set no output are left out unless you ask for them.
+
+The `circle`, `row` and `column` layouts write edges such as `(idle) edge node {start} (run)` that are easy to change by hand. The `dot` layout writes fixed coordinates for the states and the curves.
+
+## What is missing
+
+These are known gaps. Each one has an issue with a description of the problem, where to look in the code, and how to tell that it is done.
+
+- [#1](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/1) Outputs that are registers are not drawn.
+- [#2](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/2) Yosys does not find every state register: one that is also an output port, or that has a single bit, is missed.
+- [#3](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/3) Conditions are not minimised, and there is no `else` label.
+- [#4](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/4) The datapath is not drawn, not even as a list of what each state does to the registers.
+- [#5](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/5) TikZ is the only output format; Graphviz and Mermaid would be easy to add.
+- [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
+- [#7](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/7) Machines in submodules are named without their instance path, and a module with several instances is drawn once.
+- [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz.
+- [#9](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/9) There is no pip package.
+- [#10](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10) The oldest Yosys and Python versions that work are not known.
+
+## Contributing
+
+Help is welcome, from people and from AI coding agents. Pick an issue, say on it that you are working on it, and open a pull request. [CONTRIBUTING.md](CONTRIBUTING.md) has the short version and [AGENTS.md](AGENTS.md) has the commands, the rules and a map of the code.
+
+## How it works
+
+1. Yosys reads the design and runs `proc; opt_clean; fsm_detect; fsm_extract; fsm_opt`. Each state machine becomes one `$fsm` cell with a transition table, and the rest of the design stays as a netlist.
+2. The script reads the transition table, and names the states from the parameters and enum values that Yosys keeps.
+3. The inputs of the `$fsm` cell are internal nets. The script follows the netlist back from them to signals with names and to comparisons, and writes the conditions with those.
+4. For the outputs it evaluates the netlist with 0, 1 and "unknown" for each state and condition, and keeps the signals whose value is then decided.
+5. It places the states, routes the edges, places the labels so that they do not overlap, and writes the TikZ code.
+
+## Tests
+
+```
+python3 -m unittest discover tests -v
+```
+
+The tests compare the pictures of six designs with stored ones, and simulate four of the designs with Icarus Verilog for every state and input combination to check that the extracted transitions and outputs are right. Tests whose tools are not installed are skipped; the picture tests need only Python.
+
+## Related
+
+The tool started as a script for the [register-transfer-level](https://github.com/lukasrumpel/register-transfer-level) LaTeX package, which draws datapaths. With `--styles package` the state machine and a hand-drawn datapath share one look. That mode needs the state machine styles proposed for the package in [pull request 17](https://github.com/lukasrumpel/register-transfer-level/pull/17), which are not in a release yet.
+
+## License
+
+[MIT](LICENSE)

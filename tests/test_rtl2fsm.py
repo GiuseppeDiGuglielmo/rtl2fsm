@@ -1,0 +1,269 @@
+"""Tests of rtl2fsm.py. Run them from the top folder:
+
+    python3 -m unittest discover tests -v
+
+Only Python is needed for the first groups. The others are skipped if the
+tool they need is not installed:
+
+  pictures     the pictures written from the netlists in tests/netlists are
+               the ones in tests/expected (Python only)
+  simulation   every state and input combination of a design is simulated,
+               and the next state and the outputs are the ones of the
+               extracted transitions (Icarus Verilog; also Yosys for the
+               variant that reads the Verilog source)
+  latex        the pictures compile (pdflatex; Graphviz for the dot layout)
+
+Set the environment variable YOSYS to use a Yosys that is not on the PATH.
+"""
+
+import itertools
+import json
+import os
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
+
+import cases  # noqa: E402
+import rtl2fsm  # noqa: E402
+
+SCRIPT = os.path.join(os.path.dirname(HERE), "rtl2fsm.py")
+YOSYS = shutil.which(os.environ.get("YOSYS", "yosys"))
+IVERILOG = shutil.which("iverilog") and shutil.which("vvp")
+PDFLATEX = shutil.which("pdflatex")
+DOT = shutil.which("dot")
+
+
+def run(*args):
+    """Run the script; returns (exit code, standard output, standard error)."""
+    done = subprocess.run([sys.executable, SCRIPT] + list(args),
+                          capture_output=True, text=True)
+    return done.returncode, done.stdout, done.stderr
+
+
+def design_path(name):
+    return os.path.join(cases.DESIGNS, name)
+
+
+class MergeCubes(unittest.TestCase):
+    def test_keeps_the_function(self):
+        """Merged cubes cover the same input combinations as before."""
+        rng = random.Random(1)
+        n = 5
+
+        def table(cubes):
+            return [any(all(point[k] == v for k, v in cube.items())
+                        for cube in cubes)
+                    for point in itertools.product((0, 1), repeat=n)]
+
+        for _ in range(3000):
+            cubes = [{v: rng.randint(0, 1)
+                      for v in rng.sample(range(n), rng.randint(0, n))}
+                     for _ in range(rng.randint(1, 6))]
+            self.assertEqual(table(cubes), table(rtl2fsm.merge_cubes(cubes)),
+                             cubes)
+
+
+class Pictures(unittest.TestCase):
+    maxDiff = None
+
+    def test_expected_pictures(self):
+        for case in cases.CASES:
+            for layout in cases.LAYOUTS:
+                with self.subTest(design=case["name"], layout=layout):
+                    code, out, err = run("--json", cases.netlist(case),
+                                         "--layout", layout)
+                    self.assertEqual(code, 0, err)
+                    with open(cases.expected(case, layout)) as handle:
+                        self.assertEqual(out, handle.read())
+
+    def test_package_styles(self):
+        code, out, err = run("--json", cases.netlist(cases.CASES[0]),
+                             "--styles", "package", "--standalone")
+        self.assertEqual(code, 0, err)
+        self.assertIn("\\usepackage{register-transfer-level}", out)
+        self.assertIn("rtl_state_init={rst}", out)
+        self.assertNotIn("fsm_state", out)
+
+    def test_self_loops(self):
+        netlist = cases.netlist(cases.CASES[0])
+        without = run("--json", netlist)[1]
+        with_loops = run("--json", netlist, "--self-loops")[1]
+        self.assertEqual(without.count("loop]"), 1)
+        self.assertEqual(with_loops.count("loop]"), 3)
+
+    def test_list(self):
+        code, out, err = run("--json", cases.netlist(cases.CASES[0]),
+                             "--list")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "state in module ctrl: 3 states\n")
+
+    def test_unknown_machine(self):
+        code, out, err = run("--json", cases.netlist(cases.CASES[0]),
+                             "--fsm", "nope")
+        self.assertNotEqual(code, 0)
+        self.assertIn("no state machine named 'nope'", err)
+
+    def test_unknown_output_is_reported(self):
+        code, out, err = run("--json", cases.netlist(cases.CASES[0]),
+                             "--outputs", "en,nope")
+        self.assertEqual(code, 0, err)
+        self.assertIn("nope", err)
+        self.assertIn("Outputs: en;", out)
+
+
+@unittest.skipUnless(YOSYS, "Yosys is not installed")
+class WithYosys(unittest.TestCase):
+    def test_no_state_machine(self):
+        code, out, err = run(design_path("none.v"), "--yosys", YOSYS)
+        self.assertNotEqual(code, 0)
+        self.assertIn("found no state machine", err)
+
+    def test_same_states_as_the_netlists(self):
+        """The netlists in the repository are from one Yosys version; the
+        installed one must find the same machines and states."""
+        for case in cases.CASES:
+            with self.subTest(design=case["name"]):
+                args = ["--list"] + (["--sv"] if case["sv"] else [])
+                live = run(design_path(case["file"]), "--top", case["top"],
+                           "--yosys", YOSYS, *args)
+                stored = run("--json", cases.netlist(case), "--list")
+                self.assertEqual(live[0], 0, live[2])
+                self.assertEqual(live[1], stored[1])
+
+
+OPERATORS = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b,
+             "<": lambda a, b: a < b, ">": lambda a, b: a > b,
+             "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b}
+
+
+def simulate(test, case, design):
+    """Compare the extracted transitions of a design with a simulation of
+    every state and every input combination."""
+    sim = case["sim"]
+    top, register = case["top"], case["fsm"]
+    module = rtl2fsm.Module(top, design["modules"][top])
+    machine = [rtl2fsm.Machine(module, name)
+               for name, cell in module.cells.items()
+               if cell["type"] == "$fsm" and rtl2fsm.plain(
+                   cell["parameters"]["NAME"].strip()) == register][0]
+    machine.find_sync_reset()
+    diagram = rtl2fsm.Diagram(machine, None, True)
+    # the rows of the diagram before they are merged into edges
+    rows = []
+    for state in range(len(diagram.names)):
+        diagram.split([t for t in machine.transitions if t[0] == state],
+                      {}, rows)
+    names = [name for name, _ in diagram.targets]
+    test.assertEqual(set(names), set(sim["outputs"]))
+
+    def leaf(bit, env):
+        if bit in module.public:
+            name, index, _ = module.public[bit]
+            return (env[name] >> index) & 1
+        a, op, b = re.match(r"^(\w+) (\S+) (\w+)$",
+                            module.literal(bit)[0]).groups()
+
+        def value(text):
+            return int(text) if text.isdigit() else env[text]
+        return int(OPERATORS[op](value(a), value(b)))
+
+    widths = list(sim["inputs"].items())
+    vectors = list(itertools.product(*[range(1 << w) for _, w in widths]))
+    reset = sim["reset"]
+    bench = ["`timescale 1ns/1ps", "module tb;", "reg clk = 0;"]
+    bench += ["reg [%d:0] %s = 0;" % (w - 1, n) for n, w in widths]
+    bench += ["reg %s = %d;" % reset]
+    bench += ["wire [%d:0] %s;" % (len(dict(diagram.targets)[n]) - 1, n)
+              for n in names]
+    ports = ", ".join(".%s(%s)" % (n, n) for n in
+                      ["clk", reset[0]] + list(sim["inputs"]) + names)
+    bench += ["%s dut(%s);" % (top, ports), "initial begin"]
+    for code in machine.codes:
+        for vector in vectors:
+            bench.append("force dut.%s = %d; #1; release dut.%s;" % (
+                register, code, register))
+            bench += ["%s = %d;" % (n, x)
+                      for (n, _), x in zip(widths, vector)]
+            bench.append("#1; $write(\"%d " + " ".join("%d" for _ in names) +
+                         "\", %d%s);" % (code, "".join(", " + n
+                                                       for n in names)))
+            bench.append("clk = 1; #1; $display(\" %d\", dut." + register +
+                         "); clk = 0; #1;")
+    bench += ["$finish; end", "endmodule"]
+
+    with tempfile.TemporaryDirectory() as folder:
+        source = os.path.join(folder, "tb.v")
+        binary = os.path.join(folder, "tb.vvp")
+        with open(source, "w") as handle:
+            handle.write("\n".join(bench))
+        subprocess.run(["iverilog", "-g2012", "-o", binary, source,
+                        design_path(sim.get("source", case["file"]))],
+                       check=True)
+        lines = subprocess.run(["vvp", "-n", binary], capture_output=True,
+                               text=True, check=True).stdout.split("\n")
+    seen = [list(map(int, line.split())) for line in lines
+            if re.match(r"^\s*\d", line)]
+    test.assertEqual(len(seen), len(machine.codes) * len(vectors))
+    k = 0
+    for state, code in enumerate(machine.codes):
+        for vector in vectors:
+            env = {n: x for (n, _), x in zip(widths, vector)}
+            match = [row for row in rows if row[0] == state and
+                     all(leaf(b, env) == v for b, v in row[1].items())]
+            where = (diagram.names[state], env)
+            test.assertEqual(len(match), 1, where)
+            want = ([code] + [match[0][3][n] for n in names] +
+                    [machine.codes[match[0][2]]])
+            test.assertEqual(seen[k], want, where)
+            k += 1
+
+
+@unittest.skipUnless(IVERILOG, "Icarus Verilog is not installed")
+class Simulation(unittest.TestCase):
+    def test_netlists(self):
+        for case in cases.CASES:
+            if case["sim"]:
+                with self.subTest(design=case["name"]):
+                    with open(cases.netlist(case)) as handle:
+                        simulate(self, case, json.load(handle))
+
+    @unittest.skipUnless(YOSYS, "Yosys is not installed")
+    def test_sources(self):
+        for case in cases.CASES:
+            if case["sim"]:
+                with self.subTest(design=case["name"]):
+                    simulate(self, case, rtl2fsm.run_yosys(
+                        [design_path(case["file"])], case["top"], case["sv"],
+                        YOSYS))
+
+
+@unittest.skipUnless(PDFLATEX, "pdflatex is not installed")
+class Latex(unittest.TestCase):
+    def compile(self, *args):
+        with tempfile.TemporaryDirectory() as folder:
+            code, out, err = run("--standalone", "-o",
+                                 os.path.join(folder, "p.tex"), *args)
+            self.assertEqual(code, 0, err)
+            done = subprocess.run(
+                ["pdflatex", "-interaction=nonstopmode", "-halt-on-error",
+                 "p.tex"], cwd=folder, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stdout[-2000:])
+
+    def test_pictures_compile(self):
+        for case in cases.CASES:
+            for layout in ["circle"] + (["dot"] if DOT else []):
+                with self.subTest(design=case["name"], layout=layout):
+                    self.compile("--json", cases.netlist(case),
+                                 "--layout", layout)
+
+
+if __name__ == "__main__":
+    unittest.main()

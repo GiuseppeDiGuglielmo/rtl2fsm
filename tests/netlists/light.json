@@ -1,0 +1,333 @@
+{
+ "creator": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)",
+ "modules": {
+  "light": {
+   "attributes": {
+    "src": "tests/designs/light.sv:1.1-15.10",
+    "top": "00000000000000000000000000000001"
+   },
+   "cells": {
+    "$fsm$\\s$44": {
+     "attributes": {
+      "enum_type": "$enum0",
+      "enum_value_00": "\\RED",
+      "enum_value_01": "\\RED_YELLOW",
+      "enum_value_10": "\\GREEN",
+      "enum_value_11": "\\YELLOW",
+      "fsm_encoding": "auto",
+      "src": "tests/designs/light.sv:4.10-4.11",
+      "wiretype": "\\state_t"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       3,
+       4,
+       9
+      ],
+      "CTRL_OUT": [
+       10,
+       11,
+       12,
+       13
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000011",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000100",
+      "NAME": "\\s",
+      "STATE_BITS": "00000000000000000000000000000010",
+      "STATE_NUM": "00000000000000000000000000000100",
+      "STATE_NUM_LOG2": "00000000000000000000000000000011",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "11011000",
+      "TRANS_NUM": "00000000000000000000000000001100",
+      "TRANS_TABLE": "011-000110001011--10000001011-100000001010-000100100010-100010100010--10000100001-100110010001-000010010001--100000100001-00101000000--100010000000-00001000"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    },
+    "$logic_and$tests/designs/light.sv:9$3": {
+     "attributes": {
+      "src": "tests/designs/light.sv:9.40-9.51"
+     },
+     "connections": {
+      "A": [
+       4
+      ],
+      "B": [
+       5
+      ],
+      "Y": [
+       9
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "A_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "Y_WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "Y": "output"
+     },
+     "type": "$logic_and"
+    },
+    "$procmux$35": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "parallel_case": "00000000000000000000000000000001",
+      "src": "tests/designs/light.sv:11.61-11.61|tests/designs/light.sv:8.10-13.10"
+     },
+     "connections": {
+      "A": [
+       "x",
+       "x",
+       "x"
+      ],
+      "B": [
+       "1",
+       "0",
+       "0",
+       "0",
+       "1",
+       "0",
+       "1",
+       "0",
+       "1",
+       "0",
+       "0",
+       "1"
+      ],
+      "S": [
+       10,
+       11,
+       12,
+       13
+      ],
+      "Y": [
+       6,
+       7,
+       8
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "S_WIDTH": "00000000000000000000000000000100",
+      "WIDTH": "00000000000000000000000000000011"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$pmux"
+    }
+   },
+   "netnames": {
+    "$0\\s[1:0]": {
+     "attributes": {
+      "src": "tests/designs/light.sv:5.2-5.58"
+     },
+     "bits": [
+      14,
+      15
+     ],
+     "hide_name": 1
+    },
+    "$logic_and$tests/designs/light.sv:9$3_Y": {
+     "attributes": {
+      "src": "tests/designs/light.sv:9.40-9.51"
+     },
+     "bits": [
+      9
+     ],
+     "hide_name": 1
+    },
+    "$procmux$14_CMP": {
+     "attributes": {},
+     "bits": [
+      16
+     ],
+     "hide_name": 1
+    },
+    "$procmux$21_CMP": {
+     "attributes": {},
+     "bits": [
+      17
+     ],
+     "hide_name": 1
+    },
+    "$procmux$29_CMP": {
+     "attributes": {},
+     "bits": [
+      18
+     ],
+     "hide_name": 1
+    },
+    "$procmux$31_CMP": {
+     "attributes": {},
+     "bits": [
+      19
+     ],
+     "hide_name": 1
+    },
+    "$procmux$32_CMP": {
+     "attributes": {},
+     "bits": [
+      20
+     ],
+     "hide_name": 1
+    },
+    "$procmux$33_CMP": {
+     "attributes": {},
+     "bits": [
+      21
+     ],
+     "hide_name": 1
+    },
+    "$procmux$34_CMP": {
+     "attributes": {},
+     "bits": [
+      22
+     ],
+     "hide_name": 1
+    },
+    "$procmux$36_CMP": {
+     "attributes": {},
+     "bits": [
+      10
+     ],
+     "hide_name": 1
+    },
+    "$procmux$37_CMP": {
+     "attributes": {},
+     "bits": [
+      11
+     ],
+     "hide_name": 1
+    },
+    "$procmux$38_CMP": {
+     "attributes": {},
+     "bits": [
+      12
+     ],
+     "hide_name": 1
+    },
+    "$procmux$39_CMP": {
+     "attributes": {},
+     "bits": [
+      13
+     ],
+     "hide_name": 1
+    },
+    "$procmux$8_CMP": {
+     "attributes": {},
+     "bits": [
+      23
+     ],
+     "hide_name": 1
+    },
+    "car": {
+     "attributes": {
+      "src": "tests/designs/light.sv:1.79-1.82"
+     },
+     "bits": [
+      5
+     ],
+     "hide_name": 0
+    },
+    "clk": {
+     "attributes": {
+      "src": "tests/designs/light.sv:1.27-1.30"
+     },
+     "bits": [
+      2
+     ],
+     "hide_name": 0
+    },
+    "rgy": {
+     "attributes": {
+      "src": "tests/designs/light.sv:2.34-2.37"
+     },
+     "bits": [
+      6,
+      7,
+      8
+     ],
+     "hide_name": 0
+    },
+    "rst": {
+     "attributes": {
+      "src": "tests/designs/light.sv:1.44-1.47"
+     },
+     "bits": [
+      3
+     ],
+     "hide_name": 0
+    },
+    "tick": {
+     "attributes": {
+      "src": "tests/designs/light.sv:1.61-1.65"
+     },
+     "bits": [
+      4
+     ],
+     "hide_name": 0
+    }
+   },
+   "ports": {
+    "car": {
+     "bits": [
+      5
+     ],
+     "direction": "input"
+    },
+    "clk": {
+     "bits": [
+      2
+     ],
+     "direction": "input"
+    },
+    "rgy": {
+     "bits": [
+      6,
+      7,
+      8
+     ],
+     "direction": "output"
+    },
+    "rst": {
+     "bits": [
+      3
+     ],
+     "direction": "input"
+    },
+    "tick": {
+     "bits": [
+      4
+     ],
+     "direction": "input"
+    }
+   }
+  }
+ }
+}
