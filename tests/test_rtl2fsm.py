@@ -158,12 +158,26 @@ class WithYosys(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("found no state machine", err)
 
+    def test_refused_register_is_named(self):
+        code, out, err = run(design_path("port_state.v"), "--yosys", YOSYS)
+        self.assertNotEqual(code, 0)
+        self.assertIn("did not take register 'state'", err)
+        self.assertIn("--state state", err)
+
+    def test_state_that_is_no_register(self):
+        code, out, err = run(design_path("two.v"), "--yosys", YOSYS,
+                             "--state", "nope")
+        self.assertNotEqual(code, 0)
+        self.assertIn("cannot take 'nope' as a state register", err)
+
     def test_same_states_as_the_netlists(self):
         """The netlists in the repository are from one Yosys version; the
         installed one must find the same machines and states."""
         for case in cases.CASES:
             with self.subTest(design=case["name"]):
                 args = ["--list"] + (["--sv"] if case["sv"] else [])
+                for name in case.get("force", ()):
+                    args += ["--state", name]
                 live = run(design_path(case["file"]), "--top", case["top"],
                            "--yosys", YOSYS, *args)
                 stored = run("--json", cases.netlist(case), "--list")
@@ -195,6 +209,9 @@ def simulate(test, case, design):
                       {}, rows)
     names = [name for name, _ in diagram.targets]
     test.assertEqual(set(names), set(sim["outputs"]))
+    registers = list(diagram.registered)
+    test.assertEqual(set(registers), set(sim.get("registers", [])))
+    sizes = {name: len(diagram.registered[name][0]) for name in registers}
 
     def leaf(bit, env):
         if bit in module.public:
@@ -215,19 +232,29 @@ def simulate(test, case, design):
     bench += ["reg %s = %d;" % reset]
     bench += ["wire [%d:0] %s;" % (len(dict(diagram.targets)[n]) - 1, n)
               for n in names]
-    ports = ", ".join(".%s(%s)" % (n, n) for n in
-                      ["clk", reset[0]] + list(sim["inputs"]) + names)
+    bench += ["wire [%d:0] %s;" % (sizes[n] - 1, n) for n in registers]
+    ports = ", ".join(".%s(%s)" % (n, n) for n in ["clk", reset[0]] +
+                      list(sim["inputs"]) + names + registers)
     bench += ["%s dut(%s);" % (top, ports), "initial begin"]
+    # what the registered outputs hold before the clock edge: all zeros for
+    # one input combination, all ones for the next
+    before = {}
     for code in machine.codes:
-        for vector in vectors:
-            bench.append("force dut.%s = %d; #1; release dut.%s;" % (
-                register, code, register))
+        for k, vector in enumerate(vectors):
+            before[code, vector] = {n: (k % 2) * ((1 << sizes[n]) - 1)
+                                    for n in registers}
+            for name in [register] + registers:
+                bench.append("force dut.%s = %d; #1; release dut.%s;" % (
+                    name, code if name == register else
+                    before[code, vector][name], name))
             bench += ["%s = %d;" % (n, x)
                       for (n, _), x in zip(widths, vector)]
             bench.append("#1; $write(\"%d " + " ".join("%d" for _ in names) +
                          "\", %d%s);" % (code, "".join(", " + n
                                                        for n in names)))
-            bench.append("clk = 1; #1; $display(\" %d\", dut." + register +
+            bench.append("clk = 1; #1; $display(\" %d" +
+                         " %d" * len(registers) + "\", dut." + register +
+                         "".join(", " + n for n in registers) +
                          "); clk = 0; #1;")
     bench += ["$finish; end", "endmodule"]
 
@@ -254,6 +281,10 @@ def simulate(test, case, design):
             test.assertEqual(len(match), 1, where)
             want = ([code] + [match[0][3][n] for n in names] +
                     [machine.codes[match[0][2]]])
+            for name in registers:      # loaded, or the value from before
+                loaded = match[0][3][name]
+                want.append(before[code, vector][name]
+                            if loaded == rtl2fsm.HOLD else loaded)
             test.assertEqual(seen[k], want, where)
             k += 1
 
@@ -274,7 +305,7 @@ class Simulation(unittest.TestCase):
                 with self.subTest(design=case["name"]):
                     simulate(self, case, rtl2fsm.run_yosys(
                         [design_path(case["file"])], case["top"], case["sv"],
-                        YOSYS))
+                        YOSYS, case.get("force", ())))
 
 
 @unittest.skipUnless(PDFLATEX, "pdflatex is not installed")

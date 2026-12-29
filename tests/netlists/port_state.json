@@ -1,0 +1,205 @@
+{
+ "creator": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)",
+ "modules": {
+  "port_state": {
+   "attributes": {
+    "src": "tests/designs/port_state.v:2.1-14.10",
+    "top": "00000000000000000000000000000001"
+   },
+   "cells": {
+    "$fsm$\\state$16": {
+     "attributes": {
+      "fsm_encoding": "auto",
+      "src": "tests/designs/port_state.v:3.37-3.42"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       3,
+       4,
+       5
+      ],
+      "CTRL_OUT": [
+       6
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000011",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000001",
+      "NAME": "\\state",
+      "STATE_BITS": "00000000000000000000000000000010",
+      "STATE_NUM": "00000000000000000000000000000011",
+      "STATE_NUM_LOG2": "00000000000000000000000000000010",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "011000",
+      "TRANS_NUM": "00000000000000000000000000000111",
+      "TRANS_TABLE": "100-0101101-001110--100101---00100-1010000--100000-00000"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    }
+   },
+   "netnames": {
+    "$0\\state[1:0]": {
+     "attributes": {
+      "src": "tests/designs/port_state.v:6.2-13.10"
+     },
+     "bits": [
+      7,
+      8
+     ],
+     "hide_name": 1
+    },
+    "$procmux$11_CMP": {
+     "attributes": {},
+     "bits": [
+      9
+     ],
+     "hide_name": 1
+    },
+    "$procmux$8_CMP": {
+     "attributes": {},
+     "bits": [
+      10
+     ],
+     "hide_name": 1
+    },
+    "FLUSH": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/port_state.v:4.45-4.50"
+     },
+     "bits": [
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "IDLE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/port_state.v:4.19-4.23"
+     },
+     "bits": [
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "WORK": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/port_state.v:4.32-4.36"
+     },
+     "bits": [
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "busy": {
+     "attributes": {
+      "src": "tests/designs/port_state.v:3.51-3.55"
+     },
+     "bits": [
+      6
+     ],
+     "hide_name": 0
+    },
+    "clk": {
+     "attributes": {
+      "src": "tests/designs/port_state.v:2.26-2.29"
+     },
+     "bits": [
+      2
+     ],
+     "hide_name": 0
+    },
+    "done": {
+     "attributes": {
+      "src": "tests/designs/port_state.v:2.59-2.63"
+     },
+     "bits": [
+      5
+     ],
+     "hide_name": 0
+    },
+    "req": {
+     "attributes": {
+      "src": "tests/designs/port_state.v:2.48-2.51"
+     },
+     "bits": [
+      4
+     ],
+     "hide_name": 0
+    },
+    "rst": {
+     "attributes": {
+      "src": "tests/designs/port_state.v:2.37-2.40"
+     },
+     "bits": [
+      3
+     ],
+     "hide_name": 0
+    }
+   },
+   "ports": {
+    "busy": {
+     "bits": [
+      6
+     ],
+     "direction": "output"
+    },
+    "clk": {
+     "bits": [
+      2
+     ],
+     "direction": "input"
+    },
+    "done": {
+     "bits": [
+      5
+     ],
+     "direction": "input"
+    },
+    "req": {
+     "bits": [
+      4
+     ],
+     "direction": "input"
+    },
+    "rst": {
+     "bits": [
+      3
+     ],
+     "direction": "input"
+    }
+   }
+  }
+ },
+ "rtl2fsm": {
+  "refused": [
+   [
+    "port_state",
+    "state",
+    [
+     "Register is connected to module port",
+     "Users of register don't seem to benefit from recoding"
+    ]
+   ]
+  ]
+ }
+}

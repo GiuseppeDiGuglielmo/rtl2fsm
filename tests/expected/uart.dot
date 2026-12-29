@@ -8,7 +8,7 @@ digraph uart_rx_state {
 	data [label="DATA"];
 	parity [label="PARITY"];
 	stop [label="STOP"];
-	err [label="ERR"];
+	err [label="ERR\nframe_err <= 1"];
 	reset_ [shape=point, style=invis];
 	reset_ -> idle [label="rst"];
 	idle -> start [label="!rx"];
@@ -18,7 +18,7 @@ digraph uart_rx_state {
 	data -> parity [label="baud_tick & mid & last / shift"];
 	parity -> stop [label="rx == par & baud_tick & mid"];
 	parity -> err [label="rx != par & baud_tick & mid"];
-	stop -> idle [label="rx & baud_tick & mid"];
+	stop -> idle [label="rx & baud_tick & mid / valid <= 1"];
 	stop -> err [label="!rx & baud_tick & mid"];
 	err -> idle [label="rx"];
 }

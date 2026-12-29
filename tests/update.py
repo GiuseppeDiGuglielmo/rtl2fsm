@@ -43,7 +43,7 @@ def main():
         if args.netlists:
             design = rtl2fsm.run_yosys(
                 [os.path.join(cases.DESIGNS, case["file"])], case["top"],
-                case["sv"], args.yosys)
+                case["sv"], args.yosys, case.get("force", ()))
             # Yosys records absolute source paths: keep them relative
             text = json.dumps(design, indent=1, sort_keys=True)
             text = text.replace(cases.DESIGNS + os.sep, "tests/designs/")

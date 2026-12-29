@@ -35,10 +35,10 @@ The file is in the order of the data flow. The section comments in the file have
 
 | Section | What is in it |
 | --- | --- |
-| Yosys | `run_yosys` runs the passes and returns the JSON netlist. `PASSES` is the list of passes. |
+| Yosys | `run_yosys` runs the passes and returns the JSON netlist. `PASSES` is the list of passes. It also forces the registers given with `--state` and collects what `fsm_detect` said about the registers it refused. |
 | Netlist of one module | `Module`: who drives and who reads each net, the names of nets (`signal`, `expression`, `comparison`, `literal`), and the evaluation of the netlist with 0, 1 and unknown (`value`, `cell_value`). `is_leaf` decides where a condition stops being expanded. |
 | State machine | `Machine` reads one `$fsm` cell: state codes, transition table, names of the states, asynchronous and synchronous reset (`find_sync_reset`). |
-| Outputs and labels | `Diagram` turns the transitions into edges with labels. `choose_targets` picks the outputs, `split` decides the next state and outputs over the base signals of a state, `merge_cubes` and `cube_text` shorten and write the conditions. |
+| Outputs and labels | `Diagram` turns the transitions into edges with labels. `choose_targets` picks the outputs and `choose_registers` the registered outputs (`next_value` works out what a register is loaded with), `split` decides the next state and outputs over the base signals of a state, `merge_cubes` and `cube_text` shorten and write the conditions. |
 | Layout | `place` (circle, row, column), `place_dot` (Graphviz), `bend`, `free_direction`, and `Labels`, which puts each label where it overlaps nothing. |
 | Graphviz and Mermaid | `write_dot` and `write_mermaid`, the writers of `--format dot` and `--format mermaid`. They need no layout. |
 | TikZ | `draw` writes the picture. `STYLES` are the styles of the inline mode. `main` is the command line. |
@@ -49,6 +49,10 @@ Facts that are easy to get wrong:
 - `read_verilog -pwires` keeps parameters as nets with a `localparam` attribute. That is where the state names come from. SystemVerilog enum names are in `enum_value_<bits>` attributes of the `$fsm` cell.
 - In a TikZ loop edge, `out=` and `in=` must come before `loop`, or the loop is drawn with its default shape.
 - TikZ `auto` puts a label at a corner of its box unless the edge is nearly horizontal or vertical. `box_auto` models that.
+- `fsm_extract` crashes on a state register that is a module port. `run_yosys` removes the port flag (`delete -output`) from a register that is forced with `--state`.
+- For a state register of one bit, Yosys leaves the register in the netlist and the `$fsm` cell reads it as an input. `Machine.find_state_bits` finds such inputs and replaces them by the bit of the state code.
+- Older Yosys versions do not accept a quoted file name after `tee -o`, so Yosys runs in the temporary folder and the logs have plain names.
+- A label is written in one line. If labels overlap in the `circle`, `row` or `column` layout, `draw` moves the states apart and tries again, and keeps the larger picture only if nothing overlaps any more.
 - Mermaid reads a state named `state` or `note` as a keyword, so `write_mermaid` prefixes every state id with `s_`.
 - Label sizes are estimates (0.14 cm per character, 0.3 cm per line), because the script cannot measure text.
 

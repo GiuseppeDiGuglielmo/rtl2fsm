@@ -1,0 +1,914 @@
+{
+ "creator": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)",
+ "modules": {
+  "handshake": {
+   "attributes": {
+    "src": "tests/designs/handshake.v:2.1-26.10",
+    "top": "00000000000000000000000000000001"
+   },
+   "cells": {
+    "$fsm$\\state$62": {
+     "attributes": {
+      "fsm_encoding": "auto",
+      "src": "tests/designs/handshake.v:6.12-6.17"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       3,
+       4,
+       5,
+       6
+      ],
+      "CTRL_OUT": [
+       11,
+       12,
+       13,
+       14,
+       15,
+       16
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000100",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000110",
+      "NAME": "\\state",
+      "STATE_BITS": "00000000000000000000000000000010",
+      "STATE_NUM": "00000000000000000000000000000011",
+      "STATE_NUM_LOG2": "00000000000000000000000000000010",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "011000",
+      "TRANS_NUM": "00000000000000000000000000001000",
+      "TRANS_TABLE": "1000-01001011110-1-00101011110---1000101111010-00001011101----0000000000--101010100000---10010100000--0000101000"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    },
+    "$procdff$58": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:8.2-25.5"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       17
+      ],
+      "Q": [
+       7
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procdff$59": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:8.2-25.5"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       18
+      ],
+      "Q": [
+       8
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procdff$60": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:8.2-25.5"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       19,
+       20
+      ],
+      "Q": [
+       9,
+       10
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procmux$11": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:10.7-10.10|tests/designs/handshake.v:10.3-24.10"
+     },
+     "connections": {
+      "A": [
+       21
+      ],
+      "B": [
+       "0"
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       17
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$30": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:21.14-21.17|tests/designs/handshake.v:21.10-21.71"
+     },
+     "connections": {
+      "A": [
+       9,
+       10
+      ],
+      "B": [
+       "1",
+       "1"
+      ],
+      "S": [
+       6
+      ],
+      "Y": [
+       22,
+       23
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$33": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:20.9-20.11|tests/designs/handshake.v:20.5-21.71"
+     },
+     "connections": {
+      "A": [
+       22,
+       23
+      ],
+      "B": [
+       "0",
+       "1"
+      ],
+      "S": [
+       5
+      ],
+      "Y": [
+       24,
+       25
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$35": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:18.7-18.7|tests/designs/handshake.v:14.12-24.10"
+     },
+     "connections": {
+      "A": [
+       9,
+       10
+      ],
+      "B": [
+       24,
+       25,
+       26,
+       27
+      ],
+      "S": [
+       13,
+       14
+      ],
+      "Y": [
+       28,
+       29
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "S_WIDTH": "00000000000000000000000000000010",
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$pmux"
+    },
+    "$procmux$37": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:17.9-17.12|tests/designs/handshake.v:17.5-17.52"
+     },
+     "connections": {
+      "A": [
+       9,
+       10
+      ],
+      "B": [
+       "1",
+       "0"
+      ],
+      "S": [
+       4
+      ],
+      "Y": [
+       26,
+       27
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$41": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:10.7-10.10|tests/designs/handshake.v:10.3-24.10"
+     },
+     "connections": {
+      "A": [
+       28,
+       29
+      ],
+      "B": [
+       "0",
+       "0"
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       19,
+       20
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000010"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$45": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:21.14-21.17|tests/designs/handshake.v:21.10-21.71"
+     },
+     "connections": {
+      "A": [
+       8
+      ],
+      "B": [
+       "1"
+      ],
+      "S": [
+       6
+      ],
+      "Y": [
+       30
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$48": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:20.9-20.11|tests/designs/handshake.v:20.5-21.71"
+     },
+     "connections": {
+      "A": [
+       30
+      ],
+      "B": [
+       8
+      ],
+      "S": [
+       5
+      ],
+      "Y": [
+       31
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$50": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:18.7-18.7|tests/designs/handshake.v:14.12-24.10"
+     },
+     "connections": {
+      "A": [
+       8
+      ],
+      "B": [
+       31,
+       32
+      ],
+      "S": [
+       15,
+       16
+      ],
+      "Y": [
+       33
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "S_WIDTH": "00000000000000000000000000000010",
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$pmux"
+    },
+    "$procmux$52": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:16.9-16.12|tests/designs/handshake.v:16.5-16.27"
+     },
+     "connections": {
+      "A": [
+       8
+      ],
+      "B": [
+       "0"
+      ],
+      "S": [
+       6
+      ],
+      "Y": [
+       32
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$56": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:10.7-10.10|tests/designs/handshake.v:10.3-24.10"
+     },
+     "connections": {
+      "A": [
+       33
+      ],
+      "B": [
+       "0"
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       18
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$6": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:20.9-20.11|tests/designs/handshake.v:20.5-21.71"
+     },
+     "connections": {
+      "A": [
+       "0"
+      ],
+      "B": [
+       "1"
+      ],
+      "S": [
+       5
+      ],
+      "Y": [
+       34
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$8": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:18.7-18.7|tests/designs/handshake.v:14.12-24.10"
+     },
+     "connections": {
+      "A": [
+       "0"
+      ],
+      "B": [
+       34
+      ],
+      "S": [
+       12
+      ],
+      "Y": [
+       21
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    }
+   },
+   "netnames": {
+    "$0\\ack[0:0]": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:8.2-25.5"
+     },
+     "bits": [
+      17
+     ],
+     "hide_name": 1
+    },
+    "$0\\code[1:0]": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:8.2-25.5"
+     },
+     "bits": [
+      19,
+      20
+     ],
+     "hide_name": 1
+    },
+    "$0\\fail[0:0]": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:8.2-25.5"
+     },
+     "bits": [
+      18
+     ],
+     "hide_name": 1
+    },
+    "$0\\state[1:0]": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:8.2-25.5"
+     },
+     "bits": [
+      35,
+      36
+     ],
+     "hide_name": 1
+    },
+    "$procmux$21_CMP": {
+     "attributes": {},
+     "bits": [
+      37
+     ],
+     "hide_name": 1
+    },
+    "$procmux$24_CMP": {
+     "attributes": {},
+     "bits": [
+      38
+     ],
+     "hide_name": 1
+    },
+    "$procmux$30_Y": {
+     "attributes": {},
+     "bits": [
+      22,
+      23
+     ],
+     "hide_name": 1
+    },
+    "$procmux$33_Y": {
+     "attributes": {},
+     "bits": [
+      24,
+      25
+     ],
+     "hide_name": 1
+    },
+    "$procmux$35_Y": {
+     "attributes": {},
+     "bits": [
+      28,
+      29
+     ],
+     "hide_name": 1
+    },
+    "$procmux$36_CMP": {
+     "attributes": {},
+     "bits": [
+      13
+     ],
+     "hide_name": 1
+    },
+    "$procmux$37_Y": {
+     "attributes": {},
+     "bits": [
+      26,
+      27
+     ],
+     "hide_name": 1
+    },
+    "$procmux$39_CMP": {
+     "attributes": {},
+     "bits": [
+      14
+     ],
+     "hide_name": 1
+    },
+    "$procmux$45_Y": {
+     "attributes": {},
+     "bits": [
+      30
+     ],
+     "hide_name": 1
+    },
+    "$procmux$48_Y": {
+     "attributes": {},
+     "bits": [
+      31
+     ],
+     "hide_name": 1
+    },
+    "$procmux$50_Y": {
+     "attributes": {},
+     "bits": [
+      33
+     ],
+     "hide_name": 1
+    },
+    "$procmux$51_CMP": {
+     "attributes": {},
+     "bits": [
+      15
+     ],
+     "hide_name": 1
+    },
+    "$procmux$52_Y": {
+     "attributes": {},
+     "bits": [
+      32
+     ],
+     "hide_name": 1
+    },
+    "$procmux$54_CMP": {
+     "attributes": {},
+     "bits": [
+      16
+     ],
+     "hide_name": 1
+    },
+    "$procmux$6_Y": {
+     "attributes": {},
+     "bits": [
+      34
+     ],
+     "hide_name": 1
+    },
+    "$procmux$8_Y": {
+     "attributes": {},
+     "bits": [
+      21
+     ],
+     "hide_name": 1
+    },
+    "$procmux$9_CMP": {
+     "attributes": {},
+     "bits": [
+      12
+     ],
+     "hide_name": 1
+    },
+    "BUSY": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:5.32-5.36"
+     },
+     "bits": [
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "DONE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:5.45-5.49"
+     },
+     "bits": [
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "IDLE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/handshake.v:5.19-5.23"
+     },
+     "bits": [
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "ack": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:3.30-3.33"
+     },
+     "bits": [
+      7
+     ],
+     "hide_name": 0
+    },
+    "busy": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:4.26-4.30"
+     },
+     "bits": [
+      11
+     ],
+     "hide_name": 0
+    },
+    "clk": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:2.25-2.28"
+     },
+     "bits": [
+      2
+     ],
+     "hide_name": 0
+    },
+    "clr": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:2.68-2.71"
+     },
+     "bits": [
+      6
+     ],
+     "hide_name": 0
+    },
+    "code": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:3.69-3.73"
+     },
+     "bits": [
+      9,
+      10
+     ],
+     "hide_name": 0
+    },
+    "fail": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:3.46-3.50"
+     },
+     "bits": [
+      8
+     ],
+     "hide_name": 0
+    },
+    "ok": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:2.58-2.60"
+     },
+     "bits": [
+      5
+     ],
+     "hide_name": 0
+    },
+    "req": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:2.47-2.50"
+     },
+     "bits": [
+      4
+     ],
+     "hide_name": 0
+    },
+    "rst": {
+     "attributes": {
+      "src": "tests/designs/handshake.v:2.36-2.39"
+     },
+     "bits": [
+      3
+     ],
+     "hide_name": 0
+    }
+   },
+   "ports": {
+    "ack": {
+     "bits": [
+      7
+     ],
+     "direction": "output"
+    },
+    "busy": {
+     "bits": [
+      11
+     ],
+     "direction": "output"
+    },
+    "clk": {
+     "bits": [
+      2
+     ],
+     "direction": "input"
+    },
+    "clr": {
+     "bits": [
+      6
+     ],
+     "direction": "input"
+    },
+    "code": {
+     "bits": [
+      9,
+      10
+     ],
+     "direction": "output"
+    },
+    "fail": {
+     "bits": [
+      8
+     ],
+     "direction": "output"
+    },
+    "ok": {
+     "bits": [
+      5
+     ],
+     "direction": "input"
+    },
+    "req": {
+     "bits": [
+      4
+     ],
+     "direction": "input"
+    },
+    "rst": {
+     "bits": [
+      3
+     ],
+     "direction": "input"
+    }
+   }
+  }
+ },
+ "rtl2fsm": {
+  "refused": [
+   [
+    "handshake",
+    "code",
+    [
+     "Register is connected to module port",
+     "Users of register don't seem to benefit from recoding"
+    ]
+   ]
+  ]
+ }
+}

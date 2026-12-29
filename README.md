@@ -94,6 +94,7 @@ python3 rtl2fsm.py [options] file.v ...
 | `--top MODULE` | Top module of the design. |
 | `--sv` | Reads the files as SystemVerilog. |
 | `--list` | Lists the state machines that were found and stops. |
+| `--state NAME` | Takes this register as a state register although Yosys does not. `NAME` or `MODULE.NAME`; can be given more than once. See [below](#when-no-state-machine-is-found). |
 | `--fsm NAME` | Draws only the machine with this state register. |
 | `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions. |
 | `--self-loops` | Also draws the transitions that stay in a state and set no output. |
@@ -111,22 +112,31 @@ Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzse
 - **States** have the name of the parameter or enum value that holds their code, or `S<code>` if there is none.
 - **Conditions** are written with the signals they read: a named signal, or a comparison such as `a == b`. `!` is not, `&` is and, `|` is or.
 - **Outputs** are written in a state if they are set on every transition that leaves it (Moore), and after a slash on the transition otherwise (Mealy). Outputs that are not listed are 0.
+- **Registered outputs** are written as `name <= value` where the machine loads them with a constant. Where such a register is not listed it keeps its value; a register that is loaded in every cycle is listed only where the value is not 0.
 - **Reset**: a synchronous reset is the arrow into the reset state, not a transition out of every state.
 - **Self-loops** that set no output are left out unless you ask for them.
 
 The `circle`, `row` and `column` layouts write edges such as `(idle) edge node {start} (run)` that are easy to change by hand. The `dot` layout writes fixed coordinates for the states and the curves.
 
+## When no state machine is found
+
+Yosys is cautious about what it takes as a state register. It refuses, for example, a register that is also an output port of the module, and it does not look at a register of one bit. The script then says which register Yosys refused and why, and `--state NAME` draws it anyway:
+
+```
+python3 rtl2fsm.py tests/designs/port_state.v --state state
+```
+
+`--list` also names the registers that were refused.
+
 ## What is missing
 
 These are known gaps. Each one has an issue with a description of the problem, where to look in the code, and how to tell that it is done.
 
-- [#1](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/1) Outputs that are registers are not drawn.
-- [#2](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/2) Yosys does not find every state register: one that is also an output port, or that has a single bit, is missed.
 - [#3](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/3) Conditions are not minimised, and there is no `else` label.
-- [#4](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/4) The datapath is not drawn, not even as a list of what each state does to the registers.
+- [#4](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/4) The datapath is not drawn, not even as a list of what each state does to the registers. A register that is loaded with data, such as a counter or a shift register, is left out.
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - [#7](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/7) Machines in submodules are named without their instance path, and a module with several instances is drawn once.
-- [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz.
+- [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz: in the `row` and `column` layouts their labels can end up on an edge.
 - [#10](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10) The oldest Yosys and Python versions that work are not known.
 
 ## Contributing
@@ -147,7 +157,7 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the TikZ, Graphviz and Mermaid output of six designs with stored files, and simulate four of the designs with Icarus Verilog for every state and input combination to check that the extracted transitions and outputs are right. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of nine designs with stored files, and simulate seven of them with Icarus Verilog for every state and input combination to check that the extracted transitions, outputs and registered outputs are right. Tests whose tools are not installed are skipped; the picture tests need only Python.
 
 ## Related
 

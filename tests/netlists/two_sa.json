@@ -1,0 +1,405 @@
+{
+ "creator": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)",
+ "modules": {
+  "two": {
+   "attributes": {
+    "src": "tests/designs/two.v:1.1-8.10",
+    "top": "00000000000000000000000000000001"
+   },
+   "cells": {
+    "$fsm$\\sa$41": {
+     "attributes": {
+      "fsm_encoding": "auto",
+      "src": "tests/designs/two.v:4.6-4.8"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       4,
+       3,
+       7
+      ],
+      "CTRL_OUT": [
+       10
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000011",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000001",
+      "NAME": "\\sa",
+      "STATE_BITS": "00000000000000000000000000000001",
+      "STATE_NUM": "00000000000000000000000000000010",
+      "STATE_NUM_LOG2": "00000000000000000000000000000010",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "10",
+      "TRANS_NUM": "00000000000000000000000000000110",
+      "TRANS_TABLE": "0110101101111000011-00000000101100011000000-0000"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    },
+    "$fsm$\\sb$34": {
+     "attributes": {
+      "fsm_encoding": "auto",
+      "src": "tests/designs/two.v:4.20-4.22"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       5,
+       3
+      ],
+      "CTRL_OUT": [
+       8,
+       11
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000010",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000010",
+      "NAME": "\\sb",
+      "STATE_BITS": "00000000000000000000000000000010",
+      "STATE_NUM": "00000000000000000000000000000011",
+      "STATE_NUM_LOG2": "00000000000000000000000000000010",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "011000",
+      "TRANS_NUM": "00000000000000000000000000001000",
+      "TRANS_TABLE": "100-0110101-001001010101011-00010100000100011000001-000000000000"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    },
+    "$logic_and$tests/designs/two.v:7$9": {
+     "attributes": {
+      "src": "tests/designs/two.v:7.54-7.69"
+     },
+     "connections": {
+      "A": [
+       11
+      ],
+      "B": [
+       6
+      ],
+      "Y": [
+       9
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "A_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "Y_WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "Y": "output"
+     },
+     "type": "$logic_and"
+    },
+    "$procdff$33": {
+     "attributes": {
+      "src": "tests/designs/two.v:5.2-5.108"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       10
+      ],
+      "Q": [
+       7
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    }
+   },
+   "netnames": {
+    "$0\\sa[0:0]": {
+     "attributes": {
+      "src": "tests/designs/two.v:5.2-5.108"
+     },
+     "bits": [
+      10
+     ],
+     "hide_name": 1
+    },
+    "$0\\sb[1:0]": {
+     "attributes": {
+      "src": "tests/designs/two.v:6.2-6.141"
+     },
+     "bits": [
+      12,
+      13
+     ],
+     "hide_name": 1
+    },
+    "$eq$tests/designs/two.v:7$8_Y": {
+     "attributes": {
+      "src": "tests/designs/two.v:7.55-7.63"
+     },
+     "bits": [
+      11
+     ],
+     "hide_name": 1
+    },
+    "$procmux$14_CMP": {
+     "attributes": {},
+     "bits": [
+      14
+     ],
+     "hide_name": 1
+    },
+    "$procmux$15_CMP": {
+     "attributes": {},
+     "bits": [
+      15
+     ],
+     "hide_name": 1
+    },
+    "$procmux$18_CMP": {
+     "attributes": {},
+     "bits": [
+      16
+     ],
+     "hide_name": 1
+    },
+    "$procmux$22_Y": {
+     "attributes": {},
+     "bits": [
+      17
+     ],
+     "hide_name": 1
+    },
+    "$procmux$26_Y": {
+     "attributes": {},
+     "bits": [
+      18
+     ],
+     "hide_name": 1
+    },
+    "$procmux$28_CMP": {
+     "attributes": {},
+     "bits": [
+      19
+     ],
+     "hide_name": 1
+    },
+    "A0": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/two.v:2.13-2.15"
+     },
+     "bits": [
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "A1": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/two.v:2.24-2.26"
+     },
+     "bits": [
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "B0": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/two.v:3.19-3.21"
+     },
+     "bits": [
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "B1": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/two.v:3.27-3.29"
+     },
+     "bits": [
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "B2": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/two.v:3.35-3.37"
+     },
+     "bits": [
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "a": {
+     "attributes": {
+      "src": "tests/designs/two.v:1.41-1.42"
+     },
+     "bits": [
+      4
+     ],
+     "hide_name": 0
+    },
+    "b": {
+     "attributes": {
+      "src": "tests/designs/two.v:1.50-1.51"
+     },
+     "bits": [
+      5
+     ],
+     "hide_name": 0
+    },
+    "clk": {
+     "attributes": {
+      "src": "tests/designs/two.v:1.19-1.22"
+     },
+     "bits": [
+      2
+     ],
+     "hide_name": 0
+    },
+    "p": {
+     "attributes": {
+      "src": "tests/designs/two.v:1.73-1.74"
+     },
+     "bits": [
+      7
+     ],
+     "hide_name": 0
+    },
+    "q": {
+     "attributes": {
+      "src": "tests/designs/two.v:1.87-1.88"
+     },
+     "bits": [
+      8
+     ],
+     "hide_name": 0
+    },
+    "rst": {
+     "attributes": {
+      "src": "tests/designs/two.v:1.30-1.33"
+     },
+     "bits": [
+      3
+     ],
+     "hide_name": 0
+    },
+    "x": {
+     "attributes": {
+      "src": "tests/designs/two.v:1.59-1.60"
+     },
+     "bits": [
+      6
+     ],
+     "hide_name": 0
+    },
+    "z": {
+     "attributes": {
+      "src": "tests/designs/two.v:1.101-1.102"
+     },
+     "bits": [
+      9
+     ],
+     "hide_name": 0
+    }
+   },
+   "ports": {
+    "a": {
+     "bits": [
+      4
+     ],
+     "direction": "input"
+    },
+    "b": {
+     "bits": [
+      5
+     ],
+     "direction": "input"
+    },
+    "clk": {
+     "bits": [
+      2
+     ],
+     "direction": "input"
+    },
+    "p": {
+     "bits": [
+      7
+     ],
+     "direction": "output"
+    },
+    "q": {
+     "bits": [
+      8
+     ],
+     "direction": "output"
+    },
+    "rst": {
+     "bits": [
+      3
+     ],
+     "direction": "input"
+    },
+    "x": {
+     "bits": [
+      6
+     ],
+     "direction": "input"
+    },
+    "z": {
+     "bits": [
+      9
+     ],
+     "direction": "output"
+    }
+   }
+  }
+ }
+}

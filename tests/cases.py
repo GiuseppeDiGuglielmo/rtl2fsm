@@ -10,9 +10,12 @@ Keys of an entry:
   top      top module
   sv       True if the file is SystemVerilog
   fsm      state register that the simulation test checks
+  force    registers to give with --state (optional)
   sim      None, or what the simulation test needs:
              inputs    {name: width} of the inputs the conditions read
              outputs   the outputs the script must find
+             registers the registered outputs the script must find
+                       (optional)
              reset     (name, inactive level) of the reset input
              source    another file to simulate, if Icarus Verilog cannot
                        force the state register of "file"
@@ -50,6 +53,18 @@ CASES = [
      "fsm": "s",
      "sim": {"inputs": {"tick": 1, "car": 1}, "outputs": ["rgy"],
              "reset": ("rst", 0), "source": "light_sim.sv"}},
+    {"name": "handshake", "file": "handshake.v", "top": "handshake",
+     "sv": False, "fsm": "state",
+     "sim": {"inputs": {"req": 1, "ok": 1, "clr": 1}, "outputs": ["busy"],
+             "registers": ["ack", "fail", "code"], "reset": ("rst", 0)}},
+    # registers that Yosys does not take on its own
+    {"name": "port_state", "file": "port_state.v", "top": "port_state",
+     "sv": False, "fsm": "state", "force": ["state"],
+     "sim": {"inputs": {"req": 1, "done": 1}, "outputs": ["busy"],
+             "reset": ("rst", 0)}},
+    {"name": "two_sa", "file": "two.v", "top": "two", "sv": False,
+     "fsm": "sa", "force": ["sa"],
+     "sim": {"inputs": {"a": 1}, "outputs": ["p"], "reset": ("rst", 0)}},
     # the conditions of these two read signals inside the module, so they
     # are not simulated; only their pictures are compared
     {"name": "gcd", "file": "gcd.v", "top": "gcd", "sv": False,

@@ -14,15 +14,15 @@
 % Outputs: done; outputs that are not listed are 0.
 \begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
 	\node[fsm_state] (sidle) at (0,0) {S\_IDLE};
-	\node[fsm_state] (scmp) at (0,-2.8) {S\_CMP};
-	\node[fsm_state] (ssubb) at (0,-5.6) {S\_SUBB};
-	\node[fsm_state] (ssuba) at (0,-8.4) {S\_SUBA};
-	\node[fsm_state] (sdone) at (0,-11.2) {S\_DONE\\done};
+	\node[fsm_state] (scmp) at (0,-5.6) {S\_CMP};
+	\node[fsm_state] (ssubb) at (0,-11.2) {S\_SUBB};
+	\node[fsm_state] (ssuba) at (0,-16.8) {S\_SUBA};
+	\node[fsm_state] (sdone) at (0,-22.4) {S\_DONE\\done};
 	\draw[fsm_init] ([yshift=0.6cm]sidle.north) node[anchor=south] {rst} -- (sidle.north);
 	\path[fsm_transition]
 	(sidle) edge node {go} (scmp)
-	(scmp) edge[bend left=15] node[pos=0.73] {a \textless{} b} (ssubb)
-	(scmp) edge[bend left=15] node[pos=0.73] {a \textgreater{} b} (ssuba)
+	(scmp) edge[bend left=15] node[swap] {a \textless{} b} (ssubb)
+	(scmp) edge[bend left=15] node {a \textgreater{} b} (ssuba)
 	(scmp) edge[bend left=40] node {a == b} (sdone)
 	(ssubb) edge[bend left=15] (scmp)
 	(ssuba) edge[bend left=15] (scmp)

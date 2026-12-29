@@ -24,6 +24,10 @@ Yosys must be on the PATH (or given with --yosys). The passes that are run are
 and a JSON file written by the same passes can be given with --json instead of
 the source files, for example to use another Yosys front end.
 
+Yosys is cautious about what it takes as a state register. --state NAME
+draws a register that it refused, for example one that is an output port of
+the module or that has a single bit.
+
 What the picture shows:
 
   * States have the names of the parameters or of the enum values that hold
@@ -34,8 +38,10 @@ What the picture shows:
   * An output is a named signal that depends only on the state and on
     conditions. It is written in a state if it is set for all transitions
     that leave the state (Moore), and after a slash on a transition otherwise
-    (Mealy). Outputs that are not listed are 0. Outputs that are registers
-    are not drawn.
+    (Mealy). Outputs that are not listed are 0.
+  * An output that is a register is written as "name <= value" where the
+    machine loads it with a constant. Where it is not listed it keeps its
+    value, or is loaded with 0 if it never keeps its value.
   * A synchronous reset is drawn as the arrow into the reset state and not
     as a transition out of every state.
   * A transition that stays in its state and sets no output is not drawn
@@ -57,12 +63,20 @@ import subprocess
 import sys
 import tempfile
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 # -ignore-self-reset: older Yosys versions (seen with 0.52) otherwise refuse
 # a state register with an asynchronous reset as "self-resetting"
-PASSES = ("proc; opt_clean; fsm_detect -ignore-self-reset; fsm_extract; "
-          "fsm_opt; opt_clean; fsm_opt")
+PREPARE = "proc; opt_clean"
+DETECT = "fsm_detect -ignore-self-reset"
+EXTRACT = "fsm_extract"
+FINISH = "fsm_opt; opt_clean; fsm_opt"
+PASSES = "; ".join([PREPARE, DETECT, EXTRACT, FINISH])
+
+# flip-flops that "proc" leaves in the netlist
+FLIPFLOPS = {"$dff", "$adff"}
+# value of a register that is not loaded
+HOLD = "hold"
 
 # cells that are evaluated when the outputs of a transition are worked out
 BITWISE = {"$and": "&", "$or": "|", "$xor": "^", "$xnor": "~^"}
@@ -109,25 +123,80 @@ def fail(text):
 # Yosys
 # --------------------------------------------------------------------------
 
-def run_yosys(files, top, sv, yosys):
+def run_yosys(files, top, sv, yosys, states=()):
+    """Run Yosys and return the netlist.
+
+    states are registers to take as state registers although Yosys does not:
+    "NAME" or "MODULE.NAME". What Yosys said about the registers that it
+    refused is returned in the netlist under the key "rtl2fsm"."""
     exe = shutil.which(yosys)
     if exe is None:
-        fail("cannot find '%s'; install Yosys or use --yosys or --json" % yosys)
+        fail("cannot find '%s'; install Yosys or use --yosys or --json"
+             % yosys)
     for name in files:
         if not os.path.isfile(name):
             fail("no such file: " + name)
+    force = []
+    for state in states:
+        if not re.match(r"^(\w+\.)?\w+$", state):
+            fail("--state takes NAME or MODULE.NAME, not '%s'" % state)
+        chosen = "w:" + state
+        if "." in state:
+            chosen = "%s/w:%s" % tuple(state.split("."))
+        # a state register that is a port makes fsm_extract crash: the port
+        # is taken away from the copy of the design that is drawn
+        force.append("delete -output %s; setattr -set fsm_encoding \"auto\" %s"
+                     % (chosen, chosen))
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "design.json")
-        script = "read_verilog -pwires %s%s; hierarchy %s; %s; write_json \"%s\"" % (
-            "-sv " if sv else "",
-            " ".join('"%s"' % name for name in files),
-            "-top " + top if top else "-auto-top", PASSES, out)
+        detect_log = os.path.join(tmp, "detect.log")
+        extract_log = os.path.join(tmp, "extract.log")
+        # Yosys runs in the temporary folder and the logs have plain names:
+        # older versions of "tee" do not take a quoted file name
+        script = "; ".join(
+            ["read_verilog -pwires %s%s" % (
+                "-sv " if sv else "",
+                " ".join('"%s"' % os.path.abspath(name) for name in files)),
+             "hierarchy " + ("-top " + top if top else "-auto-top"),
+             PREPARE,
+             "tee -o detect.log " + DETECT] + force +
+            ["tee -o extract.log " + EXTRACT, FINISH,
+             "write_json design.json"])
         run = subprocess.run([exe, "-q", "-p", script], capture_output=True,
-                             text=True)
+                             text=True, cwd=tmp)
         if run.returncode != 0:
             fail("Yosys failed:\n" + (run.stderr or run.stdout).strip())
         with open(out) as handle:
-            return json.load(handle)
+            design = json.load(handle)
+        logs = []
+        for name in (detect_log, extract_log):
+            with open(name) as handle:
+                logs.append(handle.read())
+
+    # what fsm_detect said about the registers that it did not take
+    refused = []
+    for found in re.finditer(
+            r"Not marking (\S+?)\.(\S+) as FSM state register:\n"
+            r"((?:[ \t]+\S.*\n)*)", logs[0]):
+        reasons = [line.strip().rstrip(".")
+                   for line in found.group(3).splitlines()]
+        refused.append([plain(found.group(1)), plain(found.group(2)),
+                        reasons])
+    machines = {(plain(mname), plain(str(cell["parameters"]["NAME"]).strip()))
+                for mname, module in design.get("modules", {}).items()
+                for cell in module.get("cells", {}).values()
+                if cell["type"] == "$fsm"}
+    for state in states:
+        module, _, register = state.rpartition(".")
+        if not any(r == register and module in ("", m) for m, r in machines):
+            said = re.search(r"Extracting FSM `\\?%s'.*\n((?:[ \t]+\S.*\n)*)"
+                             % re.escape(register), logs[1])
+            fail("cannot take '%s' as a state register: %s" % (
+                state, "Yosys said:\n" + said.group(1).rstrip() if said else
+                "there is no register with this name"))
+    if refused:
+        design["rtl2fsm"] = {"refused": refused}
+    return design
 
 
 def number(text):
@@ -488,7 +557,8 @@ class Machine:
         # one entry is, from the most significant bit: state_in, ctrl_in,
         # state_out, ctrl_out
         size = 2 * log2 + nin + nout
-        table = par["TRANS_TABLE"].strip().rjust(size * number(par["TRANS_NUM"]), "0")
+        table = par["TRANS_TABLE"].strip().rjust(
+            size * number(par["TRANS_NUM"]), "0")
         self.transitions = []          # (source, {input bit: value}, target,
         for i in range(number(par["TRANS_NUM"])):      # [output values])
             end = len(table) - i * size
@@ -502,6 +572,7 @@ class Machine:
             self.transitions.append((source, cube, target, outs))
         self.transitions.reverse()
         self.transitions.sort(key=lambda t: t[0])
+        self.find_state_bits()
 
         self.enum = {}                 # state code -> name of an enum value
         for key, value in cell.get("attributes", {}).items():
@@ -517,6 +588,43 @@ class Machine:
             high = number(par.get("ARST_POLARITY", "1"))
             self.reset_label = module.literal(arst)[0 if high else 1]
             self.fixed[arst] = 0 if high else 1
+
+    def find_state_bits(self):
+        """Yosys can leave a copy of the state register beside the machine,
+        and let the machine read it as an input (seen with a register of one
+        bit). Such an input is not a condition: its value is a bit of the
+        code of the state."""
+        module = self.module
+        self.state_bits = {}           # bit -> index in the state code
+        for cell in module.cells.values():
+            if cell["type"] != "$dff":
+                continue
+            pairs = zip(cell["connections"]["D"], cell["connections"]["Q"])
+            for d, q in pairs:
+                if not (isinstance(d, int) and isinstance(q, int) and
+                        d in self.outputs):
+                    continue
+                column = self.outputs.index(d)
+                for index in range(self.width):
+                    wanted = [((self.codes[t[2]] >> index) & 1, t[3][column])
+                              for t in self.transitions]
+                    if all(got in (None, want) for want, got in wanted) and \
+                            any(got is not None for _, got in wanted):
+                        self.state_bits[q] = index
+                        break
+        kept = []
+        for source, cube, target, outs in self.transitions:
+            if any(value != (self.codes[source] >> self.state_bits[bit]) & 1
+                   for bit, value in cube.items() if bit in self.state_bits):
+                continue               # cannot happen in this state
+            cube = {bit: value for bit, value in cube.items()
+                    if bit not in self.state_bits}
+            kept.append((source, cube, target, outs))
+        self.transitions = kept
+
+    def state_env(self, state):
+        return {bit: (self.codes[state] >> index) & 1
+                for bit, index in self.state_bits.items()}
 
     def find_sync_reset(self):
         """An input that sends every state to the same one is a reset."""
@@ -621,8 +729,15 @@ class Diagram:
         self.names = machine.state_names()
         self.cone = module.fanout(b for b in machine.outputs
                                   if isinstance(b, int))
-        known = set(machine.outputs) | set(machine.fixed)
+        known = (set(machine.outputs) | set(machine.fixed) |
+                 set(machine.state_bits))
         self.targets = self.choose_targets(known, wanted)
+        self.registered = self.choose_registers(known, wanted)
+        if wanted is not None:
+            for short in wanted:
+                if (short not in [t[0] for t in self.targets] and
+                        short not in self.registered):
+                    warn("no usable signal named '%s'" % short)
         self.input_bits = set()
         self.unknown = set()
 
@@ -632,25 +747,40 @@ class Diagram:
                         if bit in module.driver and
                         module.driver[bit][0] in self.cone}
 
-        rows = []                # (source, cube, target, {output: value})
-        for state in range(len(self.names)):
-            mine = [t for t in machine.transitions if t[0] == state]
-            self.split(mine, {}, rows)
+        # a register whose next value cannot be worked out is loaded with
+        # data (a shift, a sum): it is left out and the rows are made again
+        while True:
+            rows = []            # (source, cube, target, {output: value})
+            self.undecided = set()
+            for state in range(len(self.names)):
+                mine = [t for t in machine.transitions if t[0] == state]
+                self.split(mine, {}, rows)
+            if not self.undecided:
+                break
+            for name in self.undecided:
+                del self.registered[name]
         self.drop_next_state(rows)
+        # a register that never keeps its value is loaded in every cycle:
+        # only its values other than 0 are drawn, as for the other outputs
+        self.holds = {name: any(r[3][name] == HOLD for r in rows)
+                      for name in self.registered}
+        names = [name for name, _ in self.targets] + list(self.registered)
 
         # Moore outputs: the same value on all transitions out of a state
         self.moore = {}
         for state in range(len(self.names)):
             mine = [r[3] for r in rows if r[0] == state]
             self.moore[state] = {
-                name: mine[0][name] for name, _ in self.targets
+                name: mine[0][name] for name in names
                 if mine and all(r[name] == mine[0][name] for r in mine)}
 
         groups = {}
         for source, cube, target, values in rows:
-            mealy = tuple((name, values[name]) for name, _ in self.targets
-                          if name not in self.moore[source] and values[name])
-            groups.setdefault((source, target), {}).setdefault(mealy, []).append(cube)
+            mealy = tuple((name, values[name]) for name in names
+                          if name not in self.moore[source] and
+                          self.shown(name, values[name]))
+            groups.setdefault((source, target), {}).setdefault(
+                mealy, []).append(cube)
         self.edges = {}          # (source, target) -> label lines
         for (source, target), by_output in groups.items():
             lines = []
@@ -687,25 +817,58 @@ class Diagram:
             if tuple(bits) in seen:
                 continue
             driven = all(isinstance(b, int) and (
-                b in machine.outputs or
+                b in machine.outputs or b in machine.state_bits or
                 (b in module.driver and module.driver[b][0] in self.cone))
                 for b in bits)
             if not driven:
-                if wanted is not None:
-                    warn("signal '%s' does not depend on the state only; "
-                         "skipped" % short)
                 continue
             free = module.leaves(bits, self.cone, known)
-            wide = [b for b in free if b not in inputs and not module.narrow(b)]
+            wide = [b for b in free
+                    if b not in inputs and not module.narrow(b)]
             if wanted is None and (wide or len(free - inputs) > 6):
                 continue
             seen.add(tuple(bits))
             targets.append((short, bits))
-        if wanted is not None:
-            for short in wanted:
-                if short not in [t[0] for t in targets]:
-                    warn("no usable signal named '%s'" % short)
         return targets
+
+    def choose_registers(self, known, wanted):
+        """Named registers that the machine loads with constants:
+        name -> (bits of the register, bits of its next value)."""
+        module, machine = self.machine.module, self.machine
+        inputs = set(machine.inputs)
+        next_bit = {}
+        for cell in module.cells.values():
+            if cell["type"] in FLIPFLOPS:
+                next_bit.update(zip(cell["connections"]["Q"],
+                                    cell["connections"]["D"]))
+
+        def declared(name):
+            bits = [b for b in module.nets[name] if isinstance(b, int)]
+            return (name not in module.ports, min(bits or [0]), name)
+
+        registers, seen = {}, set()
+        for name in sorted(module.nets, key=declared):
+            bits = module.nets[name]
+            short = plain(name)
+            if wanted is not None and short not in wanted:
+                continue
+            if tuple(bits) in seen or not all(
+                    isinstance(b, int) and b in next_bit and
+                    b not in machine.state_bits for b in bits):
+                continue
+            following = [next_bit[b] for b in bits]
+            if not any(d in machine.outputs or (
+                    d in module.driver and module.driver[d][0] in self.cone)
+                    for d in following):
+                continue               # the machine has no say in its value
+            free = module.leaves(following, self.cone, known | set(bits))
+            wide = [b for b in free
+                    if b not in inputs and not module.narrow(b)]
+            if wide or len(free - inputs) > 6:
+                continue               # loaded with data, not with constants
+            seen.add(tuple(bits))
+            registers[short] = (bits, following)
+        return registers
 
     def split(self, mine, cube, rows):
         """Rows for the transitions of one state under a condition.
@@ -716,6 +879,8 @@ class Diagram:
         output."""
         module, machine = self.machine.module, self.machine
         env = dict(machine.fixed)
+        if mine:
+            env.update(machine.state_env(mine[0][0]))
         env.update(cube)
         memo, touched = {}, set()
         possible, sure = [], True
@@ -744,6 +909,8 @@ class Diagram:
                        for b in bits]
                 values[name] = (None if None in got else
                                 sum(v << i for i, v in enumerate(got)))
+            for name, (bits, following) in self.registered.items():
+                values[name] = self.next_value(bits, following, env, touched)
             sure = (sure or not touched) and None not in values.values()
         if (len(possible) > 1 or not sure) and touched:
             if len(rows) > MAX_SPLITS:
@@ -756,12 +923,43 @@ class Diagram:
                 self.split(mine, wider, rows)
             return
         for name, value in values.items():
-            if value is None and name not in self.unknown:
+            if value is None and name in self.registered:
+                self.undecided.add(name)
+            elif value is None and name not in self.unknown:
                 self.unknown.add(name)
                 warn("cannot work out '%s' in all states; unknown values "
                      "are drawn as 0" % name)
         rows.append((source, cube, target,
-                     {n: v or 0 for n, v in values.items()}))
+                     {n: (HOLD if n in self.registered else 0)
+                      if v is None else v for n, v in values.items()}))
+
+    def next_value(self, bits, following, env, touched):
+        """What a register is loaded with: a number, HOLD if it keeps its
+        value, or None if that is not decided."""
+        module = self.machine.module
+        # the next value is worked out for a register of zeros and of ones:
+        # a bit that follows the register is kept, a bit that does not is
+        # loaded with a constant
+        got = []
+        for level in (0, 1):
+            trial = dict(env)
+            trial.update((bit, level) for bit in bits)
+            memo = {}
+            got.append([module.value(d, trial, self.cone, memo, touched)
+                        for d in following])
+        if None in got[0] or None in got[1]:
+            return None
+        if got[0] == got[1]:
+            return sum(v << i for i, v in enumerate(got[0]))
+        if not any(got[0]) and all(got[1]):
+            return HOLD
+        return None
+
+    def shown(self, name, value):
+        """True if an output with this value is written in the picture."""
+        if name in self.registered:
+            return value != HOLD and (value != 0 or self.holds[name])
+        return bool(value)
 
     def drop_next_state(self, rows):
         """A signal that always holds the code of the next state is not an
@@ -812,14 +1010,16 @@ class Diagram:
         return " & ".join(parts)
 
     def output_text(self, name, value):
-        width = len(dict(self.targets)[name])
-        if width == 1:
+        number = value if value < 10 else hex(value)
+        if name in self.registered:
+            return "%s <= %s" % (name, number)
+        if len(dict(self.targets)[name]) == 1:
             return name
-        return "%s=%s" % (name, value if value < 10 else hex(value))
+        return "%s=%s" % (name, number)
 
     def state_label(self, state):
         outputs = [self.output_text(name, value) for name, value in
-                   self.moore[state].items() if value]
+                   self.moore[state].items() if self.shown(name, value)]
         return self.names[state], ", ".join(outputs)
 
     def order(self):
@@ -1006,7 +1206,8 @@ class Curve:
 
     def normal(self, t):
         """Unit vector to the left of the direction of travel."""
-        (x1, y1), (x2, y2) = self.point(max(t - 0.01, 0)), self.point(min(t + 0.01, 1))
+        x1, y1 = self.point(max(t - 0.01, 0))
+        x2, y2 = self.point(min(t + 0.01, 1))
         length = math.hypot(x2 - x1, y2 - y1) or 1
         return -(y2 - y1) / length, (x2 - x1) / length
 
@@ -1016,7 +1217,8 @@ class Curve:
 
 def text_box(lines, char, line):
     """Rough width and height in centimetres of a few lines of text."""
-    return max(len(text) for text in lines) * char + 0.16, len(lines) * line + 0.16
+    return (max(len(text) for text in lines) * char + 0.16,
+            len(lines) * line + 0.16)
 
 
 def box_beside(point, direction, size):
@@ -1059,15 +1261,17 @@ class Labels:
         self.circles = []       # (centre, radius): states and loops
         self.boxes = []         # labels and the reset arrow
         self.curves = {}        # edge -> Curve
+        self.cost = 0           # overlaps of the labels that were placed
 
     def penalty(self, box, own):
         count = 10 * sum(box_hits_circle(box, c, r) for c, r in self.circles)
         count += 10 * sum(boxes_overlap(box, other) for other in self.boxes)
         for edge, curve in self.curves.items():
-            if edge != own and any(
-                    box[0] - 0.03 < x < box[2] + 0.03 and
-                    box[1] - 0.03 < y < box[3] + 0.03
-                    for x, y in curve.samples()):
+            # a label touches its own edge, and must not lie across it
+            room = 0.03 if edge != own else -0.08
+            if any(box[0] - room < x < box[2] + room and
+                   box[1] - room < y < box[3] + room
+                   for x, y in curve.samples()):
                 count += 5
         return count
 
@@ -1084,6 +1288,7 @@ class Labels:
             if cost[0] == 0:
                 break
         self.boxes.append(best[3])
+        self.cost += best[0][0]
         return best[1], best[2]
 
 
@@ -1219,6 +1424,19 @@ def node_names(names):
 
 
 def draw(diagram, layout, source_name, inline=True):
+    """The TikZ picture of a machine. If labels overlap something, the
+    states are moved apart until nothing overlaps. If that does not help,
+    the picture stays at its first size."""
+    first = None
+    for grow in (1, 1.15, 1.3, 1.5, 1.75, 2):
+        text, cost = draw_once(diagram, layout, source_name, inline, grow)
+        if not cost:
+            return text
+        first = first or text
+    return first
+
+
+def draw_once(diagram, layout, source_name, inline, grow):
     machine = diagram.machine
     nodes = node_names(diagram.names)
     module = machine.module
@@ -1244,7 +1462,8 @@ def draw(diagram, layout, source_name, inline=True):
             warn("cannot run Graphviz 'dot'; using the circle layout")
             layout = "circle"
     if routes is None:
-        positions = place(diagram, layout, radius)
+        positions = {state: (grow * x, grow * y) for state, (x, y) in
+                     place(diagram, layout, radius).items()}
     labels = Labels()
     for state in order:
         labels.circles.append((positions[state], radius[state]))
@@ -1307,8 +1526,9 @@ def draw(diagram, layout, source_name, inline=True):
                 [machine.reset_label], 0.14, 0.3)))
 
     inputs = sorted({plain(module.literal(b)[0]) for b in diagram.input_bits})
-    outputs = [name for name, _ in diagram.targets]
-    out = ["% Generated by rtl2fsm.py from " + source_name + ": state register",
+    outputs = [name for name, _ in diagram.targets] + list(diagram.registered)
+    out = ["% Generated by rtl2fsm.py from " + source_name +
+           ": state register",
            "%% '%s' of module '%s'." % (machine.name, plain(module.name))]
     if inputs:
         out.append("% Inputs: " + ", ".join(inputs) + ".")
@@ -1394,7 +1614,7 @@ def draw(diagram, layout, source_name, inline=True):
                 nodes[target]))
         out[-1] += ";"
     out.append(r"\end{tikzpicture}")
-    return "\n".join(out)
+    return "\n".join(out), labels.cost
 
 
 # --------------------------------------------------------------------------
@@ -1411,6 +1631,11 @@ def main():
     parser.add_argument("--top", metavar="MODULE", help="top module")
     parser.add_argument("--sv", action="store_true",
                         help="read the files as SystemVerilog")
+    parser.add_argument("--state", metavar="NAME", action="append",
+                        default=[],
+                        help="take this register as a state register "
+                             "although Yosys does not (NAME or MODULE.NAME; "
+                             "can be given more than once)")
     parser.add_argument("--fsm", metavar="NAME",
                         help="draw only the machine with this state register")
     parser.add_argument("--list", action="store_true",
@@ -1451,11 +1676,14 @@ def main():
     args = parser.parse_args()
 
     if args.json:
+        if args.state:
+            parser.error("--state needs the Verilog files, not --json")
         with open(args.json) as handle:
             design = json.load(handle)
         source_name = os.path.basename(args.json)
     elif args.files:
-        design = run_yosys(args.files, args.top, args.sv, args.yosys)
+        design = run_yosys(args.files, args.top, args.sv, args.yosys,
+                           args.state)
         source_name = ", ".join(os.path.basename(f) for f in args.files)
     else:
         parser.error("give Verilog files or --json")
@@ -1466,14 +1694,28 @@ def main():
         for cname, cell in module.cells.items():
             if cell["type"] == "$fsm":
                 machines.append(Machine(module, cname))
+    # registers that Yosys looked at and did not take
+    refused = []
+    for mname, register, reasons in design.get("rtl2fsm", {}).get(
+            "refused", []):
+        if not any(m.name == register and plain(m.module.name) == mname
+                   for m in machines):
+            refused.append("Yosys did not take register '%s' of module '%s' "
+                           "as a state register (%s). Draw it with "
+                           "--state %s" % (register, mname,
+                                           "; ".join(reasons), register))
     if not machines:
-        fail("Yosys found no state machine. It looks for a register that is "
-             "only compared with constants and assigned constants; mark the "
-             "register with (* fsm_encoding = \"auto\" *) to force it.")
+        fail("Yosys found no state machine. " + (
+            "\n".join(refused) if refused else
+            "It looks for a register that is only compared with constants "
+            "and assigned constants. If the design has one, name it with "
+            "--state NAME."))
     if args.list:
         for machine in machines:
             print("%s in module %s: %d states" % (
                 machine.name, plain(machine.module.name), len(machine.codes)))
+        for text in refused:
+            warn(text)
         return
     if args.fsm:
         machines = [m for m in machines if m.name == args.fsm]
