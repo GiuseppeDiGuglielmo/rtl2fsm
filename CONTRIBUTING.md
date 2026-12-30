@@ -19,6 +19,12 @@ The most useful report is a small Verilog file and the command you ran. If the p
 
 Pictures with overlapping labels or crossing edges are bugs. Attach the Verilog file, or the netlist from `yosys -p "read_verilog -pwires file.v; hierarchy -auto-top; proc; opt_clean; fsm_detect -ignore-self-reset; fsm_extract; fsm_opt; opt_clean; fsm_opt; write_json file.json"` if you cannot share the source.
 
+## Making a release (maintainer)
+
+1. Set `__version__` in `rtl2fsm.py`, and rename "Unreleased" in `CHANGELOG.md` to that version.
+2. Push, and wait for the tests.
+3. Publish a release on GitHub with the tag `v` and the version, such as `v0.5.0`. The `publish` workflow checks the version, builds the package and uploads it to PyPI. A version on PyPI cannot be replaced.
+
 ## License
 
 By contributing you agree that your contribution is under the [MIT license](LICENSE) of the project.
