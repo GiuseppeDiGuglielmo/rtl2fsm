@@ -1927,6 +1927,11 @@ def edge_labels(lines):
     return labels
 
 
+def shortened(paths):
+    """At most eight paths, then "..."."""
+    return paths[:8] + ["..."] if len(paths) > 8 else paths
+
+
 def header(diagram, source_name, mark):
     machine = diagram.machine
     paths = machine.module.paths
@@ -1935,9 +1940,8 @@ def header(diagram, source_name, mark):
              "%s '%s' of module '%s'." % (mark, machine.name,
                                           module_name(machine.module.name))]
     if len(paths) > 1:
-        lines.append("%s %d instances: %s%s." % (
-            mark, len(paths), ", ".join(paths[:8]),
-            ", ..." if len(paths) > 8 else ""))
+        lines.append("%s %d instances: %s." % (
+            mark, len(paths), ", ".join(shortened(paths))))
     return lines
 
 
@@ -2359,7 +2363,7 @@ def main():
             print("%s in module %s: %d states" % (
                 machine.name, module_name(machine.module.name),
                 len(machine.codes)))
-            for path in machine.module.paths:
+            for path in shortened(machine.module.paths):
                 if "." in path:         # not the top module
                     print("  " + path)
         for text in refused:
