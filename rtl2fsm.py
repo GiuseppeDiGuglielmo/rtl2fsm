@@ -100,7 +100,8 @@ INFIX = dict(BITWISE, **COMPARE)
 INFIX.update({"$logic_and": "&&", "$logic_or": "||", "$add": "+",
               "$sub": "-"})
 
-MAX_SPLITS = 4096
+# most rows of one machine: more cannot be read in a picture
+MAX_SPLITS = 1024
 
 # TikZ libraries and styles of the pictures written with --styles inline
 LIBRARIES = "arrows.meta, shadows"
@@ -991,6 +992,13 @@ def merge_cubes(cubes):
     return cubes
 
 
+class Touched(dict):
+    """The signals that an evaluation ran into, in that order."""
+
+    def add(self, bit):
+        self.setdefault(bit, True)
+
+
 class TooMany(Exception):
     """A machine has more rows than the limit."""
 
@@ -1253,7 +1261,8 @@ class Diagram:
                 cost[name] = len(rows)
         kept = []
         for name in sorted(cost, key=lambda n: (cost[n], everything.index(n))):
-            if attempt(kept + [name], 2 * len(alone) + 8) is not None:
+            limit = min(2 * len(alone) + 8, MAX_SPLITS)
+            if attempt(kept + [name], limit) is not None:
                 kept.append(name)
         left = [name for name in everything if name not in kept]
         if left:
@@ -1352,7 +1361,7 @@ class Diagram:
         if implied is None:
             return                     # these values cannot happen together
         env.update(implied)
-        memo, touched = {}, set()
+        memo, touched = {}, Touched()
         possible, sure = [], True
         for transition in mine:
             match = True
@@ -1388,7 +1397,9 @@ class Diagram:
         if (len(possible) > 1 or not sure) and touched:
             if len(rows) > self.limit:
                 raise TooMany()
-            bit = min(touched)
+            # the signal that was met first: for a chain of "if" and
+            # "else if" that is the condition that is tested first
+            bit = next(iter(touched))
             for level in (0, 1):
                 wider = dict(cube)
                 wider[bit] = level
