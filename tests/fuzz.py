@@ -15,8 +15,8 @@ simulated and compared with the rows and with the labels of the picture
 
 A seed ends as one of
   ok      the simulation agrees
-  none    Yosys found no state machine (the machine has no effect on an
-          output, or one state is left after Yosys removed the others)
+  none    Yosys found no state machine, or one state is left after it
+          removed the states that cannot be reached
   FAIL    the script stopped, or the simulation does not agree: a bug
 
 Needs Yosys and Icarus Verilog. Set the environment variable YOSYS to use
@@ -62,6 +62,8 @@ def design(seed):
                  for _ in range(rng.randint(0, 2) if one_process else 0)]
     cleared = [rng.random() < 0.3 for _ in registers]
     moore = rng.randint(0, 2)
+    if not (mealy or registers or moore):
+        moore = 1                # a machine without outputs is removed
     codes = list(range(count))
     if rng.random() < 0.3:
         codes = rng.sample(range(1 << width), count)
@@ -193,6 +195,13 @@ def check(seed, yosys, folder):
     try:
         with contextlib.redirect_stderr(said):
             netlist = rtl2fsm.run_yosys([path], "fuzz", False, yosys)
+            if "rtl2fsm" in netlist:
+                # Yosys refused the register (it has one bit): force it
+                try:
+                    netlist = rtl2fsm.run_yosys([path], "fuzz", False,
+                                                yosys, ["state"])
+                except SystemExit:
+                    return "none", "refused"
             module = rtl2fsm.Module("fuzz", netlist["modules"]["fuzz"])
             cells = [name for name, cell in module.cells.items()
                      if cell["type"] == "$fsm"]

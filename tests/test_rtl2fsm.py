@@ -209,6 +209,28 @@ class Pictures(unittest.TestCase):
         self.assertEqual(rtl2fsm.mermaid_text("a < b & c: d"),
                          "a #lt; b #amp; c#58; d")
 
+    def test_names(self):
+        self.assertEqual(rtl2fsm.module_name("\\top"), "top")
+        self.assertEqual(rtl2fsm.module_name(
+            "$paramod\\sub\\W=s32'00000000000000000000000000000100"),
+            "sub (W=4)")
+        self.assertEqual(rtl2fsm.module_name("$paramod$1a2b3c\\fifo"),
+                         "fifo")
+        self.assertEqual(rtl2fsm.unnamed("$and$/some/dir/file.v:12$7_Y"),
+                         "and_L12_7")
+        self.assertEqual(rtl2fsm.unnamed("$eq$x.v:11.5-11.20$2_Y"),
+                         "eq_L11_2")
+        self.assertEqual(rtl2fsm.unnamed("$procmux$19_CMP"), "19_CMP")
+
+    def test_bad_netlist_file(self):
+        code, out, err = run("--json", "no_such_file.json")
+        self.assertNotEqual(code, 0)
+        self.assertIn("cannot read no_such_file.json", err)
+        self.assertNotIn("Traceback", err)
+        code, out, err = run("--json", SCRIPT)
+        self.assertNotEqual(code, 0)
+        self.assertIn("is not a JSON netlist", err)
+
     def test_version(self):
         code, out, err = run("--version")
         self.assertEqual(code, 0, err)
@@ -241,9 +263,18 @@ class Pictures(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("no state machine named 'nope'", err)
 
+    def test_machine_of_a_module(self):
+        netlist = cases.netlist(cases.CASES[0])
+        code, out, err = run("--json", netlist, "--fsm", "ctrl.state",
+                             "--format", "mermaid")
+        self.assertEqual(code, 0, err)
+        self.assertIn("stateDiagram-v2", out)
+        code, out, err = run("--json", netlist, "--fsm", "other.state")
+        self.assertNotEqual(code, 0)
+
     def test_unknown_output_is_reported(self):
         code, out, err = run("--json", cases.netlist(cases.CASES[0]),
-                             "--outputs", "en,nope")
+                             "--outputs", " en, nope")
         self.assertEqual(code, 0, err)
         self.assertIn("nope", err)
         self.assertIn("Outputs: en;", out)

@@ -219,6 +219,34 @@ def plain(name):
     return name[1:] if name.startswith("\\") else name
 
 
+def module_name(name):
+    """Name of a module for the reader. Yosys calls a module with changed
+    parameters "$paramod\\NAME\\W=s32'0100" or "$paramod$HASH\\NAME"."""
+    found = re.match(r"^\$paramod(\$[0-9a-f]+)?\\([^\\]+)(.*)$", name)
+    if not found:
+        return plain(name)
+    values = []
+    for key, value in re.findall(r"\\(\w+)=([^\\]*)", found.group(3)):
+        number_ = re.match(r"^s?\d+'([01]+)$", value)
+        values.append("%s=%s" % (key, int(number_.group(1), 2) if number_
+                                 else value))
+    return found.group(2) + (" (%s)" % ", ".join(values) if values else "")
+
+
+def unnamed(name):
+    """A short text for a net that has no name in the source. Yosys calls
+    it after the cell that drives it, such as "$and$dir/file.v:12$7_Y":
+    that becomes "and_L12_7"."""
+    found = re.match(r"^\$(\w+)\$.*:(\d+)(?:\.\d+)?(?:-\d+\.\d+)?"
+                     r"\$(\d+)(_\w+)?$", name)
+    if found:
+        kind, line, count, port = found.groups()
+        return "%s_L%s_%s%s" % (kind, line, count,
+                                port if port not in (None, "_Y") else "")
+    name = re.sub(r"^\$(\w+\$)?", "", plain(name))
+    return re.sub(r"[^A-Za-z0-9_\[\]]+", "_", name).strip("_")
+
+
 def unextended(bits):
     """A word without the zeros that extend it at the top."""
     bits = list(bits)
@@ -493,9 +521,7 @@ class Module:
             text = self.expression(self.driver[bit][0])
             if text and self.driver[bit][2] == 0:
                 return text
-        name = self.hidden.get(bit, "n%d" % bit)
-        name = re.sub(r"^\$(\w+\$)?", "", plain(name))
-        name = re.sub(r"[^A-Za-z0-9_\[\]]+", "_", name).strip("_")
+        name = unnamed(self.hidden.get(bit, "n%d" % bit))
         return name, "!" + name
 
     def narrow(self, bit):
@@ -522,6 +548,25 @@ class Module:
                     if way == "output":
                         todo.extend(b for b in cell["connections"][port]
                                     if isinstance(b, int))
+        return found
+
+    def support(self, bit, wanted):
+        """The bits of "wanted" that a bit depends on through evaluated
+        cells."""
+        found, seen, todo = set(), set(), [bit]
+        while todo:
+            bit = todo.pop()
+            if not isinstance(bit, int) or bit in seen:
+                continue
+            seen.add(bit)
+            if bit in wanted:
+                found.add(bit)
+            elif bit in self.driver:
+                cell = self.cells[self.driver[bit][0]]
+                if cell["type"] in EVALUATED:
+                    for port, way in cell["port_directions"].items():
+                        if way == "input":
+                            todo.extend(cell["connections"][port])
         return found
 
     def is_leaf(self, bit, cone):
@@ -749,7 +794,7 @@ class Machine:
         module = self.module
         self.state_bits = {}           # bit -> index in the state code
         for cell in module.cells.values():
-            if cell["type"] != "$dff":
+            if cell["type"] not in FLIPFLOPS:
                 continue
             pairs = zip(cell["connections"]["D"], cell["connections"]["Q"])
             for d, q in pairs:
@@ -972,10 +1017,13 @@ class Diagram:
         self.unknown = set()
 
         # an input of the machine that depends on its own outputs cannot be
-        # traced back any further
-        module.stops = {bit for bit in machine.inputs
-                        if bit in module.driver and
-                        module.driver[bit][0] in self.cone}
+        # traced back any further, unless these outputs depend only on the
+        # state: self.loops has the outputs that each such input reads
+        outputs = {bit for bit in machine.outputs if isinstance(bit, int)}
+        self.loops = {}
+        for bit in machine.inputs:
+            if bit in module.driver and module.driver[bit][0] in self.cone:
+                self.loops[bit] = module.support(bit, outputs)
 
         # a register whose next value cannot be worked out is loaded with
         # data (a shift, a sum): it is left out, or written as a transfer,
@@ -986,6 +1034,15 @@ class Diagram:
             self.undecided = set()
             for state in range(len(self.names)):
                 mine = [t for t in machine.transitions if t[0] == state]
+                # the outputs of the machine with one value in this state
+                self.steady = {
+                    bit: mine[0][3][column]
+                    for column, bit in enumerate(machine.outputs)
+                    if mine and isinstance(bit, int) and
+                    mine[0][3][column] is not None and
+                    all(t[3][column] == mine[0][3][column] for t in mine)}
+                module.stops = {bit for bit, read in self.loops.items()
+                                if not read <= set(self.steady)}
                 self.split(mine, {}, rows)
             if not self.undecided:
                 break
@@ -1152,6 +1209,7 @@ class Diagram:
         output."""
         module, machine = self.machine.module, self.machine
         env = dict(machine.fixed)
+        env.update(self.steady)
         if mine:
             env.update(machine.state_env(mine[0][0]))
         env.update(cube)
@@ -1651,7 +1709,7 @@ def header(diagram, source_name, mark):
     return ["%s Generated by rtl2fsm.py from %s: state register" % (
                 mark, source_name),
             "%s '%s' of module '%s'." % (mark, machine.name,
-                                         plain(machine.module.name))]
+                                         module_name(machine.module.name))]
 
 
 def dot_text(text):
@@ -1662,8 +1720,8 @@ def write_dot(diagram, source_name):
     machine = diagram.machine
     nodes = node_names(diagram.names)
     order = diagram.order()
-    graph = re.sub(r"\W", "_", "%s_%s" % (plain(machine.module.name),
-                                          machine.name))
+    graph = re.sub(r"[\W_]+", "_", "%s_%s" % (
+        module_name(machine.module.name), machine.name)).strip("_")
     out = header(diagram, source_name, "//")
     out += ["digraph %s {" % graph,
             "\tnode [shape=ellipse, style=filled, fillcolor=\"#ebf5eb\", "
@@ -1865,7 +1923,8 @@ def draw_once(diagram, layout, source_name, inline, grow):
     outputs = [name for name, _ in diagram.targets] + list(diagram.registered)
     out = ["% Generated by rtl2fsm.py from " + source_name +
            ": state register",
-           "%% '%s' of module '%s'." % (machine.name, plain(module.name))]
+           "%% '%s' of module '%s'." % (machine.name,
+                                        module_name(module.name))]
     if inputs:
         out.append("% Inputs: " + ", ".join(inputs) + ".")
     if outputs:
@@ -1974,7 +2033,8 @@ def main():
                              "although Yosys does not (NAME or MODULE.NAME; "
                              "can be given more than once)")
     parser.add_argument("--fsm", metavar="NAME",
-                        help="draw only the machine with this state register")
+                        help="draw only the machine with this state register "
+                             "(NAME or MODULE.NAME)")
     parser.add_argument("--list", action="store_true",
                         help="list the state machines and stop")
     parser.add_argument("--outputs", metavar="A,B",
@@ -2023,8 +2083,13 @@ def main():
     if args.json:
         if args.state:
             parser.error("--state needs the Verilog files, not --json")
-        with open(args.json) as handle:
-            design = json.load(handle)
+        try:
+            with open(args.json) as handle:
+                design = json.load(handle)
+        except OSError as error:
+            fail("cannot read %s: %s" % (args.json, error.strerror))
+        except ValueError:
+            fail("%s is not a JSON netlist of Yosys" % args.json)
         source_name = os.path.basename(args.json)
     elif args.files:
         design = run_yosys(args.files, args.top, args.sv, args.yosys,
@@ -2058,18 +2123,22 @@ def main():
     if args.list:
         for machine in machines:
             print("%s in module %s: %d states" % (
-                machine.name, plain(machine.module.name), len(machine.codes)))
+                machine.name, module_name(machine.module.name),
+                len(machine.codes)))
         for text in refused:
             warn(text)
         return
     if args.fsm:
-        machines = [m for m in machines if m.name == args.fsm]
+        where, _, register = args.fsm.rpartition(".")
+        machines = [m for m in machines if m.name == register and where in (
+            "", plain(m.module.name), module_name(m.module.name).split()[0])]
         if not machines:
             fail("no state machine named '%s' (see --list)" % args.fsm)
 
     wanted = None
     if args.outputs is not None:
-        wanted = [name for name in args.outputs.split(",") if name]
+        wanted = [name.strip() for name in args.outputs.split(",")
+                  if name.strip()]
     inline = args.styles == "inline"
     pictures = []
     for machine in machines:

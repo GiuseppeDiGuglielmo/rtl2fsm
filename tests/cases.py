@@ -88,6 +88,10 @@ CASES = [
     {"name": "two_sa", "file": "two.v", "top": "two", "sv": False,
      "fsm": "sa", "force": ["sa"],
      "sim": {"inputs": {"a": 1}, "outputs": ["p"], "reset": ("rst", 0)}},
+    {"name": "run_flag", "file": "run_flag.v", "top": "run_flag",
+     "sv": False, "fsm": "run", "force": ["run"],
+     "sim": {"inputs": {"go": 1, "stop": 1}, "outputs": ["busy"],
+             "reset": ("rst_n", 1)}},
     # the conditions of these two read signals inside the module, so they
     # are not simulated; only their pictures are compared
     {"name": "gcd", "file": "gcd.v", "top": "gcd", "sv": False,
