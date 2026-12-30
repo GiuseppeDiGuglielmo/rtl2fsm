@@ -166,9 +166,9 @@ These are known gaps. Each one has an issue with a description of the problem, w
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - Conditions stop at the ports of a module: a label shows the name of the port, not what drives it in the parent module.
 - [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz. In the `column` layout a label can still touch an edge.
-- An output with a condition of its own is left out, not drawn with that condition. A register that is loaded with a one-bit signal is drawn as two transitions, one for 0 and one for 1.
-- A transition that every state has, such as "on `stop` go to IDLE", is drawn once per state.
-- A machine with more than 1024 combinations of state and condition is not drawn. The control state of a processor is such a machine.
+- [#13](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/13) An output with a condition of its own is left out, not drawn with that condition. A register that is loaded with a one-bit signal is drawn as two transitions, one for 0 and one for 1.
+- [#14](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/14) A transition that every state has, such as "on `stop` go to IDLE", is drawn once per state.
+- [#15](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/15) A machine with more than 1024 combinations of state and condition is not drawn. The control state of a processor is such a machine.
 - [#10](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10) The oldest Yosys and Python versions that work are not known.
 
 ## Contributing
