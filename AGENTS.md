@@ -10,6 +10,7 @@ Run everything from the top folder. Nothing has to be installed for the first tw
 
 ```
 python3 -m unittest discover tests -v      # all tests; skips what it cannot run
+python3 tests/fuzz.py                      # random state machines against a simulation (Yosys, Icarus Verilog)
 python3 tests/update.py                    # write tests/expected again
 python3 tests/update.py --netlists         # also run Yosys and write tests/netlists again
 python3 rtl2fsm.py tests/designs/ctrl.v --standalone -o /tmp/ctrl.tex   # try a design
@@ -23,7 +24,7 @@ Optional tools and what needs them: Yosys (reading Verilog), Icarus Verilog (sim
 
 1. **One file, standard library only.** `rtl2fsm.py` must run after being copied alone to another machine. Do not add Python dependencies or split it into modules. `pyproject.toml` only wraps that file, and the version number is `__version__` in it.
 2. **A change to the pictures must be looked at.** The picture tests only say that the output is the same as before. If your change is meant to change it, run `tests/update.py`, render every picture whose file changed, check for labels that overlap or sit on a state or an edge, and attach the rendered pictures to the pull request.
-3. **A change to the extraction must pass the simulation tests.** They compare the extracted transitions and outputs with a simulation of every state and input combination. If you cannot run Icarus Verilog, say so in the pull request; the CI will run them.
+3. **A change to the extraction must pass the simulation tests and the fuzzer.** They compare the extracted transitions, outputs and labels with a simulation of every state and input combination. `tests/fuzz.py --seeds 0 2000` takes about a minute; the tests run only the first 60 seeds. If you cannot run Icarus Verilog, say so in the pull request; the CI will run the tests.
 4. **A bug fix comes with a design that shows the bug.** Add it to `tests/designs/` and `tests/cases.py`, with a `sim` entry if its conditions read only input ports.
 5. **Do not add the Yosys pass `fsm_expand`.** It merges logic into the state machine and gave a wrong transition table on a three-state test (it dropped an input). The outputs are worked out by the script instead.
 6. **Say what you did not check.** A pull request lists what was run and what was not. Do not claim a check that you did not make.
@@ -35,10 +36,10 @@ The file is in the order of the data flow. The section comments in the file have
 
 | Section | What is in it |
 | --- | --- |
-| Yosys | `run_yosys` runs the passes and returns the JSON netlist. `PASSES` is the list of passes. It also forces the registers given with `--state` and collects what `fsm_detect` said about the registers it refused. |
-| Netlist of one module | `Module`: who drives and who reads each net, the names of nets (`signal`, `expression`, `comparison`, `literal`), and the evaluation of the netlist with 0, 1 and unknown (`value`, `cell_value`). `is_leaf` decides where a condition stops being expanded. |
+| Yosys | `run_yosys` runs the passes and returns the JSON netlist. `PASSES` is the list of passes. It forces the registers given with `--state`, collects what `fsm_detect` said about the registers it refused, and runs Yosys a second time to take the ones that were refused only for an initial value. |
+| Netlist of one module | `Module`: who drives and who reads each net, the names of nets (`signal`, `expression`, `comparison`, `literal`), and the evaluation of the netlist with 0, 1 and unknown (`value`, `cell_value`). `is_leaf` decides where a condition stops being expanded. `relate` groups the comparisons that read the same words, and `implied` says which of them follow from others or cannot be true together. |
 | State machine | `Machine` reads one `$fsm` cell: state codes, transition table, names of the states, asynchronous and synchronous reset (`find_sync_reset`). |
-| Outputs and labels | `Diagram` turns the transitions into edges with labels. `choose_targets` picks the outputs and `choose_registers` the registered outputs (`next_value` works out what a register is loaded with; with `--transfers`, `transfer` and `source` follow the multiplexers in front of a register to the word it is loaded with, and `Module.word` writes that word), `split` decides the next state and outputs over the base signals of a state, `merge_cubes` and `cube_text` shorten and write the conditions. |
+| Outputs and labels | `Diagram` turns the transitions into edges with labels. `choose_targets` picks the outputs and `choose_registers` the registered outputs (`next_value` works out what a register is loaded with; with `--transfers`, `transfer` and `source` follow the multiplexers in front of a register to the word it is loaded with, and `Module.word` writes that word), `split` decides the next state and outputs over the base signals of a state, and gives the rows. `fit` leaves out the outputs that would make too many rows. The rows of a state with the same target and outputs become one arc; `minimise` shortens its condition and `cube_text` writes it. |
 | Layout | `place` (circle, row, column), `place_dot` (Graphviz), `bend`, `free_direction`, and `Labels`, which puts each label where it overlaps nothing. |
 | Graphviz and Mermaid | `write_dot` and `write_mermaid`, the writers of `--format dot` and `--format mermaid`. They need no layout. |
 | TikZ | `draw` writes the picture. `STYLES` are the styles of the inline mode. `main` is the command line. |
@@ -55,6 +56,9 @@ Facts that are easy to get wrong:
 - A label is written in one line. If labels overlap in the `circle`, `row` or `column` layout, `draw` moves the states apart and tries again, and keeps the larger picture only if nothing overlaps any more.
 - Mermaid reads a state named `state` or `note` as a keyword, so `write_mermaid` prefixes every state id with `s_`.
 - Label sizes are estimates (0.14 cm per character, 0.3 cm per line), because the script cannot measure text.
+- `n == 1` and `n == 2` are two nets, but not two independent conditions. Before `relate` existed, a `case` on a word gave labels such as `n == 3 & n == 1` and machines that could not be drawn. Anything that splits on conditions must ask `Module.implied`.
+- `split` splits on the signal that the evaluation met first. With the lowest net number instead, a chain of `if` and `else if` gives far more rows than it has branches.
+- The simulation tests check the rows and the arcs (`Diagram.rows`, `Diagram.arcs`). Text is written from the arcs, so keep new label logic in the arcs where a test can see it.
 
 ## Where the work is
 

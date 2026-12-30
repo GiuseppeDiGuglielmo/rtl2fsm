@@ -24,9 +24,11 @@ Yosys must be on the PATH (or given with --yosys). The passes that are run are
 and a JSON file written by the same passes can be given with --json instead of
 the source files, for example to use another Yosys front end.
 
-Yosys is cautious about what it takes as a state register. --state NAME
-draws a register that it refused, for example one that is an output port of
-the module or that has a single bit.
+Yosys is cautious about what it takes as a state register. The script
+also takes the registers that Yosys refuses only because they have an
+initial value (--strict turns that off), and --state NAME draws any other
+register that it refused, for example one that is an output port of the
+module or that has a single bit.
 
 What the picture shows:
 
@@ -34,11 +36,14 @@ What the picture shows:
     their codes, or S<code> if there are none.
   * A condition is written with the signals it reads: a named signal, or a
     comparison such as "a == b" for an unnamed one. "!" is not, "&" is and,
-    "|" is or.
+    "|" is or. With --else the longest condition out of a state is written
+    "else" where the drawn transitions cover every case.
   * An output is a named signal that depends only on the state and on
     conditions. It is written in a state if it is set for all transitions
     that leave the state (Moore), and after a slash on a transition otherwise
-    (Mealy). Outputs that are not listed are 0.
+    (Mealy). Outputs that are not listed are 0. An output with a condition
+    of its own, which would split most transitions in two, is left out
+    unless it is given with --outputs.
   * An output that is a register is written as "name <= value" where the
     machine loads it with a constant. Where it is not listed it keeps its
     value, or is loaded with 0 if it never keeps its value.
@@ -66,7 +71,7 @@ import subprocess
 import sys
 import tempfile
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 # -ignore-self-reset: older Yosys versions (seen with 0.52) otherwise refuse
 # a state register with an asynchronous reset as "self-resetting"

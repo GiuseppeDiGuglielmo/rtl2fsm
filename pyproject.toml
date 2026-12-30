@@ -7,7 +7,7 @@ name = "rtl2fsm"
 dynamic = ["version"]
 description = "Draw the state machines of a Verilog design as TikZ, Graphviz or Mermaid diagrams, using Yosys"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Giuseppe Di Guglielmo" }]
 keywords = ["verilog", "systemverilog", "fsm", "state machine", "tikz", "latex", "yosys", "graphviz", "mermaid"]

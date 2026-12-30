@@ -1,0 +1,41 @@
+# Changes
+
+## 0.4.0
+
+Fixed
+
+- Several comparisons of one word, such as the `cmd == 1` and `cmd == 2` of a `case` statement, were taken as independent conditions. Labels listed combinations that cannot happen (`cmd == 3 & cmd == 1`), and some small machines failed with "depends on too many signals". Versions 0.1.0 to 0.3.0 have this fault.
+- A state register of one bit with an asynchronous reset, drawn with `--state`, was shown as an input and an output of its own machine.
+- A `--json` file that is missing or is not a netlist gave a Python traceback.
+
+Added
+
+- State registers with an initial value are drawn without `--state`. `--strict` gives the old behaviour.
+- Conditions are minimised. `--else` labels the longest condition out of a state `else`.
+- Outputs with conditions of their own are left out and named in a message, so that designs with many of them can be drawn. `--outputs` draws them.
+- A machine that cannot be drawn no longer stops the other machines of the design.
+- `--fsm MODULE.NAME`.
+- `tests/fuzz.py`: random state machines, checked against a simulation.
+
+Changed
+
+- Python 3.10 or later is required.
+- Modules with changed parameters are named `sub (W=4)`.
+- Nets without a name are written as `and_L12_7`: the cell type and the source line.
+- `n <= 0` and `n > 0` of words without a sign are written `n == 0` and `n != 0`.
+- The edges of the `row` and `column` layouts bend more the more states they pass.
+- A machine with more than 1024 combinations of state and condition is not drawn (before: 4096).
+
+## 0.3.0
+
+- `--transfers` writes the register transfers of the datapath, such as `a <= a - b`.
+
+## 0.2.0
+
+- Registered outputs are drawn as `name <= value`.
+- `--state NAME` draws a register that Yosys refuses.
+- State registers with an asynchronous reset are found with older Yosys versions.
+
+## 0.1.0
+
+- First version: TikZ, Graphviz and Mermaid output, and the pip package.

@@ -85,7 +85,7 @@ The tool is one Python file with no Python dependencies. Copy `rtl2fsm.py` and r
 pip install git+https://github.com/GiuseppeDiGuglielmo/rtl2fsm
 ```
 
-- **Python 3** and **Yosys** are required.
+- **Python 3.10 or later** and **Yosys** are required.
 - **Graphviz** is needed only for the `dot` layout of the TikZ pictures, and to draw the files of `--format dot`.
 - **LaTeX with TikZ** compiles the pictures.
 
@@ -105,8 +105,10 @@ python3 rtl2fsm.py [options] file.v ...
 | `--sv` | Reads the files as SystemVerilog. |
 | `--list` | Lists the state machines that were found and stops. |
 | `--state NAME` | Takes this register as a state register although Yosys does not. `NAME` or `MODULE.NAME`; can be given more than once. See [below](#when-no-state-machine-is-found). |
-| `--fsm NAME` | Draws only the machine with this state register. |
-| `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions. |
+| `--strict` | Draws only the registers that Yosys takes on its own and the ones given with `--state`. |
+| `--fsm NAME` | Draws only the machine with this state register. `NAME` or `MODULE.NAME`. |
+| `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions, without the ones that have [conditions of their own](#what-the-picture-shows). |
+| `--else` | Labels the transition with the longest condition out of a state `else`, where the drawn transitions of the state cover every case. |
 | `--transfers` | Also writes the registers that are loaded with data, such as `a <= a - b`. |
 | `--self-loops` | Also draws the transitions that stay in a state and set no output. |
 | `--format NAME` | `tikz` (default), `dot` for a Graphviz file, or `mermaid` for a Mermaid state diagram. The three options below are for `tikz` only. |
@@ -121,10 +123,11 @@ Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzse
 ## What the picture shows
 
 - **States** have the name of the parameter or enum value that holds their code, or `S<code>` if there is none.
-- **Conditions** are written with the signals they read: a named signal, or a comparison such as `a == b`. `!` is not, `&` is and, `|` is or.
+- **Conditions** are written with the signals they read: a named signal, or a comparison such as `a == b`. `!` is not, `&` is and, `|` is or. They are shortened with what the other transitions of the state leave free, and with what cannot happen: after `cmd == 1` nothing is said about `cmd == 2`.
 - **Outputs** are written in a state if they are set on every transition that leaves it (Moore), and after a slash on the transition otherwise (Mealy). Outputs that are not listed are 0.
 - **Registered outputs** are written as `name <= value` where the machine loads them with a constant. Where such a register is not listed it keeps its value; a register that is loaded in every cycle is listed only where the value is not 0.
 - **Register transfers** (`--transfers`) are written in the same way for the registers that are loaded with data: a signal, an expression such as `a - b`, or a concatenation such as `{rx, data[7:1]}`. A machine with counters gets long labels; `--outputs A,B` chooses what is written.
+- **Outputs with conditions of their own** are left out. A flag that an input clears in every state would split every transition in two, once with the flag and once without. The script names what it left out, and `--outputs A,B` draws it.
 - **Reset**: a synchronous reset is the arrow into the reset state, not a transition out of every state.
 - **Self-loops** that set no output are left out unless you ask for them.
 
@@ -132,7 +135,9 @@ The `circle`, `row` and `column` layouts write edges such as `(idle) edge node {
 
 ## When no state machine is found
 
-Yosys is cautious about what it takes as a state register. It refuses, for example, a register that is also an output port of the module, and it does not look at a register of one bit. The script then says which register Yosys refused and why, and `--state NAME` draws it anyway:
+Yosys is cautious about what it takes as a state register. The most common case in FPGA designs is a register with an initial value, such as `reg [1:0] state = IDLE;`. The script takes those on its own, and also a register with `state` or `fsm` in its name for which Yosys sees no gain in a new encoding. `--strict` turns both off.
+
+Yosys also refuses a register that is an output port of the module, and it does not look at a register of one bit. The script then says which register Yosys refused and why, and `--state NAME` draws it anyway:
 
 ```
 python3 rtl2fsm.py tests/designs/port_state.v --state state
@@ -144,11 +149,13 @@ python3 rtl2fsm.py tests/designs/port_state.v --state state
 
 These are known gaps. Each one has an issue with a description of the problem, where to look in the code, and how to tell that it is done.
 
-- [#3](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/3) Conditions are not minimised, and there is no `else` label.
 - [#11](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/11) The datapath is not drawn as a schematic. `--transfers` writes what each state does to the registers as text.
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - [#7](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/7) Machines in submodules are named without their instance path, and a module with several instances is drawn once.
-- [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz: in the `row` and `column` layouts their labels can end up on an edge.
+- [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz. In the `column` layout a label can still touch an edge.
+- An output with a condition of its own is left out, not drawn with that condition. A register that is loaded with a one-bit signal is drawn as two transitions, one for 0 and one for 1.
+- A transition that every state has, such as "on `stop` go to IDLE", is drawn once per state.
+- A machine with more than 1024 combinations of state and condition is not drawn. The control state of a processor is such a machine.
 - [#10](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10) The oldest Yosys and Python versions that work are not known.
 
 ## Contributing
@@ -169,7 +176,11 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the TikZ, Graphviz and Mermaid output of twelve test cases with stored files, and simulate eight of them with Icarus Verilog for every state and input combination to check that the extracted transitions, outputs, registered outputs and register transfers are right. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of sixteen test cases with stored files. Ten of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
+
+`python3 tests/fuzz.py` writes random state machines and checks each one against a simulation in the same way. For version 0.4.0, seeds 0 to 2399 were run with each of Yosys 0.33, 0.52 and 0.69: 2044 machines agreed with the simulation, none disagreed, and 356 seeds gave no machine to check.
+
+The script was also run on every source file of fourteen open-source projects, among them the I2C, AXI-Stream and UART cores of Alex Forencich, the OpenCores I2C master, the nandland UART and SPI examples, PicoRV32 and its SPI flash controller, and the SD card controller of ZipCPU. It found state machines in 32 files, and their pictures compile. These pictures were not checked against a simulation. Three machines were too large to draw: two in PicoRV32 and one in an I2C master.
 
 ## Related
 

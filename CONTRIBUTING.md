@@ -6,7 +6,7 @@ Thank you for looking. The tool is young and has known gaps, and each gap is an 
 
 1. Pick an issue, or open one for a bug or an idea. Comment on it so that others know you are working on it.
 2. Fork, make a branch, change `rtl2fsm.py`.
-3. Run the tests: `python3 -m unittest discover tests -v`. They need only Python; more of them run if Yosys, Icarus Verilog, Graphviz and pdflatex are installed.
+3. Run the tests: `python3 -m unittest discover tests -v`. They need only Python; more of them run if Yosys, Icarus Verilog, Graphviz and pdflatex are installed. For a change to how conditions or outputs are worked out, also run `python3 tests/fuzz.py`.
 4. Open a pull request that says what you ran and what you did not. If the pictures change, attach them.
 
 [AGENTS.md](AGENTS.md) has the commands, the rules for a change, and a map of the code. It is written for coding agents, and it is also the detailed guide for people.
