@@ -82,8 +82,10 @@ python3 rtl2fsm.py tests/designs/gcd.v --transfers --standalone -o gcd.tex
 The tool is one Python file with no Python dependencies. Copy `rtl2fsm.py` and run it with `python3`, or install the `rtl2fsm` command with pip:
 
 ```
-pip install git+https://github.com/GiuseppeDiGuglielmo/rtl2fsm
+pip install rtl2fsm
 ```
+
+This gives the last release. `pip install git+https://github.com/GiuseppeDiGuglielmo/rtl2fsm` gives the current state of this repository, with the changes listed as unreleased in [CHANGELOG.md](CHANGELOG.md).
 
 - **Python 3.10 or later** and **Yosys** are required.
 - **Graphviz** is needed only for the `dot` layout of the TikZ pictures, and to draw the files of `--format dot`.
