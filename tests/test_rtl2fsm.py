@@ -272,6 +272,48 @@ class Pictures(unittest.TestCase):
         code, out, err = run("--json", netlist, "--fsm", "other.state")
         self.assertNotEqual(code, 0)
 
+    def test_instances(self):
+        """A machine in two instances is listed with both paths, and each
+        path, its end and the module name find it."""
+        netlist = os.path.join(cases.NETLISTS, "two_ports.json")
+        code, out, err = run("--json", netlist, "--list")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, "state in module port_ctrl: 3 states\n"
+                              "  two_ports.u_read\n"
+                              "  two_ports.u_write.u_ctrl\n")
+        picture = run("--json", netlist)[1]
+        self.assertIn("% 2 instances: two_ports.u_read, "
+                      "two_ports.u_write.u_ctrl.\n", picture)
+        for name in ("state", "port_ctrl.state", "two_ports.u_read.state",
+                     "u_read.state", "u_write.u_ctrl.state", "u_ctrl.state"):
+            code, out, err = run("--json", netlist, "--fsm", name)
+            self.assertEqual(code, 0, err)
+            self.assertEqual(out, picture, name)
+        for name in ("ctrl.state", "u_write.state", "two_ports.state",
+                     "two_ports.u_ctrl.state"):
+            code, out, err = run("--json", netlist, "--fsm", name)
+            self.assertNotEqual(code, 0, name)
+
+    def test_instance_paths(self):
+        """Every path to a module, also of one with changed parameters and
+        in a netlist that does not name its top module."""
+        sub = "$paramod\\sub\\W=s32'0100"
+
+        def cells(**types):
+            return {"cells": {name: {"type": type_}
+                              for name, type_ in types.items()}}
+
+        design = {"modules": {
+            "leaf": cells(x="$and"), sub: cells(l0="leaf", l1="leaf"),
+            "top": cells(a=sub, b=sub, c="leaf", d="no_source")}}
+        for attributes in ({}, {"top": "1"}):
+            design["modules"]["top"]["attributes"] = attributes
+            paths = rtl2fsm.instance_paths(design)
+            self.assertEqual(paths("top"), ["top"])
+            self.assertEqual(paths(sub), ["top.a", "top.b"])
+            self.assertEqual(paths("leaf"), [
+                "top.a.l0", "top.a.l1", "top.b.l0", "top.b.l1", "top.c"])
+
     def test_unknown_output_is_reported(self):
         code, out, err = run("--json", cases.netlist(cases.CASES[0]),
                              "--outputs", " en, nope")

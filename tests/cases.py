@@ -101,6 +101,10 @@ CASES = [
     # its own, and an output that is left out (see the design)
     {"name": "init_state", "file": "init_state.v", "top": "init_state",
      "sv": False, "fsm": "state_reg", "sim": None},
+    # a controller with two instances. The simulation test needs its
+    # conditions at the ports of the top module, so it is not simulated
+    {"name": "two_ports", "file": "two_ports.v", "top": "two_ports",
+     "sv": False, "fsm": "state", "sim": None},
     # the conditions of these two read signals inside the module, so they
     # are not simulated; only their pictures are compared
     {"name": "gcd", "file": "gcd.v", "top": "gcd", "sv": False,
