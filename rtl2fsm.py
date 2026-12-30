@@ -72,7 +72,7 @@ import subprocess
 import sys
 import tempfile
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 # -ignore-self-reset: older Yosys versions (seen with 0.52) otherwise refuse
 # a state register with an asynchronous reset as "self-resetting"
