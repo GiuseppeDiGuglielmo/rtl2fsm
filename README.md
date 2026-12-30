@@ -144,7 +144,7 @@ state in module port_ctrl: 3 states
   two_ports.u_write.u_ctrl
 ```
 
-`--fsm two_ports.u_read.state`, `--fsm u_read.state` and `--fsm port_ctrl.state` all draw this machine. If a module has several instances, the comment above the picture names them.
+`--fsm two_ports.u_read.state`, `--fsm u_read.state` and `--fsm port_ctrl.state` all draw this machine. If a module has several instances, the comment above the picture names them. Both name at most eight instances, then `...`.
 
 ## When no state machine is found
 

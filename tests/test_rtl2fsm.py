@@ -294,6 +294,25 @@ class Pictures(unittest.TestCase):
             code, out, err = run("--json", netlist, "--fsm", name)
             self.assertNotEqual(code, 0, name)
 
+    def test_many_instances(self):
+        """The list and the comment above a picture name eight instances of
+        a machine, then "..."; --fsm also takes the path of another one."""
+        with open(os.path.join(cases.NETLISTS, "two_ports.json")) as handle:
+            design = json.load(handle)
+        cells = design["modules"]["two_ports"]["cells"]
+        for k in range(8):
+            cells["u_z%d" % k] = cells["u_read"]
+        with tempfile.TemporaryDirectory() as folder:
+            netlist = os.path.join(folder, "many.json")
+            with open(netlist, "w") as handle:
+                json.dump(design, handle)
+            listed = run("--json", netlist, "--list")[1].splitlines()[1:]
+            picture = run("--json", netlist, "--fsm", "u_z7.state")[1]
+        paths = ["two_ports.u_read", "two_ports.u_write.u_ctrl"] + [
+            "two_ports.u_z%d" % k for k in range(6)] + ["..."]
+        self.assertEqual(listed, ["  " + path for path in paths])
+        self.assertIn("%% 10 instances: %s.\n" % ", ".join(paths), picture)
+
     def test_instance_paths(self):
         """Every path to a module, also of one with changed parameters and
         in a netlist that does not name its top module."""
