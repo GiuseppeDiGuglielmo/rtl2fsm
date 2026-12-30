@@ -72,6 +72,102 @@ class MergeCubes(unittest.TestCase):
                              cubes)
 
 
+class Minimise(unittest.TestCase):
+    def test_keeps_the_function(self):
+        """The result is true in "on", false in "off", and not longer than
+        the result of merge_cubes."""
+        rng = random.Random(2)
+        n = 5
+
+        def inside(point, cubes):
+            return any(all(point[k] == v for k, v in cube.items())
+                       for cube in cubes)
+
+        def leaves(cube, free, found):
+            """Cubes that share no point: the leaves of a decision tree."""
+            if not free or rng.random() < 0.3:
+                found.append(cube)
+                return
+            rest = list(free)
+            key = rest.pop(rng.randrange(len(rest)))
+            for value in (0, 1):
+                half = dict(cube)
+                half[key] = value
+                leaves(half, rest, found)
+
+        shorter = 0
+        for _ in range(2000):
+            cubes = []
+            leaves({}, list(range(n)), cubes)
+            kind = [rng.choice(["on", "off", "free"]) for _ in cubes]
+            on = [c for c, k in zip(cubes, kind) if k == "on"]
+            off = [c for c, k in zip(cubes, kind) if k == "off"]
+            got = rtl2fsm.minimise(on, off)
+            for point in itertools.product((0, 1), repeat=n):
+                if inside(point, on):
+                    self.assertTrue(inside(point, got), (on, off, got))
+                if inside(point, off):
+                    self.assertFalse(inside(point, got), (on, off, got))
+            merged = rtl2fsm.merge_cubes(on)
+            self.assertLessEqual(
+                (len(got), rtl2fsm.literals(got)),
+                (len(merged), rtl2fsm.literals(merged)), (on, off))
+            shorter += rtl2fsm.literals(got) < rtl2fsm.literals(merged)
+        self.assertGreater(shorter, 500)
+
+    def test_redundant_term(self):
+        """a & b | !a & c | b & c: the last term is not needed."""
+        on = [{0: 1, 1: 1}, {0: 0, 2: 1}, {1: 1, 2: 1}]
+        off = [{0: 1, 1: 0}, {0: 0, 2: 0}]
+        got = rtl2fsm.minimise(on, off)
+        self.assertEqual(sorted(sorted(c.items()) for c in got),
+                         [[(0, 0), (2, 1)], [(0, 1), (1, 1)]])
+
+    def test_impossible_values_are_free(self):
+        """Signals 0 and 1 are never both 1, so "!0 & 1" is just "1"."""
+        got = rtl2fsm.minimise(
+            [{0: 0, 1: 1}], [{0: 1}, {0: 0, 1: 0}],
+            lambda cube: not (cube.get(0) == 1 and cube.get(1) == 1))
+        self.assertEqual(got, [{1: 1}])
+
+
+class Relations(unittest.TestCase):
+    def module(self, cells):
+        return rtl2fsm.Module("m", {"cells": {
+            "c%d" % i: {"type": kind, "parameters": {},
+                        "port_directions": {"A": "input", "B": "input",
+                                            "Y": "output"},
+                        "connections": {"A": a, "B": b, "Y": [y]}}
+            for i, (kind, a, b, y) in enumerate(cells)}})
+
+    def test_word_and_constants(self):
+        """Bits 2 and 3 are a word n; 10: n == 1, 11: n == 2, 12: n < 2."""
+        module = self.module([("$eq", [2, 3], ["1", "0"], 10),
+                              ("$eq", [2, 3], ["0", "1"], 11),
+                              ("$lt", [2, 3], ["0", "1"], 12)])
+        self.assertEqual(module.implied({10: 1}), {11: 0, 12: 1})
+        self.assertEqual(module.implied({11: 1}), {10: 0, 12: 0})
+        self.assertEqual(module.implied({12: 0, 11: 0}), {10: 0})
+        self.assertEqual(module.implied({10: 0}), {})
+        self.assertIsNone(module.implied({10: 1, 11: 1}))
+        # a known bit of the word: n[1] = 1 leaves the values 2 and 3
+        self.assertEqual(module.implied({3: 1}), {10: 0, 12: 0})
+        self.assertEqual(module.implied({2: 1, 3: 0}), {10: 1, 11: 0, 12: 1})
+        self.assertIsNone(module.implied({3: 1, 12: 1}))
+
+    def test_two_words(self):
+        """10: a == b, 11: a < b, 12: b <= a, for a = [2, 3], b = [4, 5]."""
+        module = self.module([("$eq", [2, 3], [4, 5], 10),
+                              ("$lt", [2, 3], [4, 5], 11),
+                              ("$le", [4, 5], [2, 3], 12)])
+        self.assertEqual(module.implied({10: 1}), {11: 0, 12: 1})
+        self.assertEqual(module.implied({11: 1}), {10: 0, 12: 0})
+        self.assertEqual(module.implied({12: 1}), {11: 0})
+        self.assertEqual(module.implied({12: 1, 10: 0}), {11: 0})
+        self.assertIsNone(module.implied({10: 1, 11: 1}))
+        self.assertIsNone(module.implied({11: 0, 12: 0}))
+
+
 class Pictures(unittest.TestCase):
     maxDiff = None
 
@@ -203,13 +299,15 @@ def simulate(test, case, design):
                if cell["type"] == "$fsm" and rtl2fsm.plain(
                    cell["parameters"]["NAME"].strip()) == register][0]
     machine.find_sync_reset()
-    diagram = rtl2fsm.Diagram(machine, None, True,
-                              "--transfers" in case.get("options", []))
+    transfers = "--transfers" in case.get("options", [])
+    diagram = rtl2fsm.Diagram(machine, None, True, transfers)
     # the rows of the diagram before they are merged into edges
-    rows = []
-    for state in range(len(diagram.names)):
-        diagram.split([t for t in machine.transitions if t[0] == state],
-                      {}, rows)
+    rows = diagram.rows
+    # the same machine with "else" labels, and without the loops that the
+    # pictures leave out
+    variants = [diagram,
+                rtl2fsm.Diagram(machine, None, True, transfers, True),
+                rtl2fsm.Diagram(machine, None, False, transfers, True)]
     names = [name for name, _ in diagram.targets]
     test.assertEqual(set(names), set(sim["outputs"]))
     registers = list(diagram.registered)
@@ -244,6 +342,25 @@ def simulate(test, case, design):
                  all(leaf(b, env) == v for b, v in row[1].items())]
         test.assertEqual(len(match), 1, (diagram.names[state], env))
         return match[0]
+
+    def check_arcs(state, vector, row):
+        """The arc that the labels of the picture choose for an input has
+        the target and the outputs of the row."""
+        env = {n: x for (n, _), x in zip(widths, vector)}
+        for variant in variants:
+            mine = [arc for arc in variant.arcs if arc[0] == state]
+            match = [arc for arc in mine if arc[3] is not None and any(
+                all(leaf(b, env) == v for b, v in cube.items())
+                for cube in arc[3])]
+            if not match:
+                match = [arc for arc in mine if arc[3] is None]
+            where = (diagram.names[state], env)
+            test.assertEqual(len(match), 1, where)
+            mealy = tuple(
+                (name, row[3][name]) for name in names + registers
+                if name not in variant.moore[state] and
+                variant.shown(name, row[3][name]))
+            test.assertEqual(tuple(match[0][1:3]), (row[2], mealy), where)
 
     def expected(name, loaded):
         """Verilog text for the value that a register must have after the
@@ -300,6 +417,7 @@ def simulate(test, case, design):
     for state, code in enumerate(machine.codes):
         for vector in vectors:
             row = row_for(state, vector)
+            check_arcs(state, vector, row)
             where = (diagram.names[state], dict(zip(sim["inputs"], vector)))
             want = ([code] + [row[3][n] for n in names] +
                     [machine.codes[row[2]]])
@@ -328,6 +446,16 @@ class Simulation(unittest.TestCase):
                 with self.subTest(design=case["name"]):
                     with open(cases.netlist(case)) as handle:
                         simulate(self, case, json.load(handle))
+
+    @unittest.skipUnless(YOSYS, "Yosys is not installed")
+    def test_random_machines(self):
+        """The first seeds of tests/fuzz.py; run that script for more."""
+        import fuzz
+        with tempfile.TemporaryDirectory() as folder:
+            results = [fuzz.check(seed, YOSYS, folder) for seed in range(60)]
+        for seed, (kind, details) in enumerate(results):
+            self.assertNotEqual(kind, "FAIL", "seed %d\n%s" % (seed, details))
+        self.assertGreater([kind for kind, _ in results].count("ok"), 30)
 
     @unittest.skipUnless(YOSYS, "Yosys is not installed")
     def test_sources(self):

@@ -86,6 +86,11 @@ BITWISE = {"$and": "&", "$or": "|", "$xor": "^", "$xnor": "~^"}
 COMPARE = {"$eq": "==", "$ne": "!=", "$eqx": "==", "$nex": "!=",
            "$lt": "<", "$le": "<=", "$gt": ">", "$ge": ">="}
 NEGATED = {"==": "!=", "!=": "==", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}
+# the operator after its two operands are swapped
+MIRROR = {"==": "==", "!=": "!=", "<": ">", ">": "<", "<=": ">=", ">=": "<="}
+HOLDS = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b,
+         "<": lambda a, b: a < b, ">": lambda a, b: a > b,
+         "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b}
 REDUCE = {"$logic_not", "$reduce_or", "$reduce_bool", "$reduce_and",
           "$logic_and", "$logic_or"}
 EVALUATED = (set(BITWISE) | REDUCE | {"$eq", "$ne", "$eqx", "$nex", "$not",
@@ -214,6 +219,21 @@ def plain(name):
     return name[1:] if name.startswith("\\") else name
 
 
+def unextended(bits):
+    """A word without the zeros that extend it at the top."""
+    bits = list(bits)
+    while bits and bits[-1] == "0":
+        bits.pop()
+    return bits
+
+
+def constant(bits):
+    """Value of a word of constant bits, or None."""
+    if all(bit in ("0", "1") for bit in bits):
+        return sum(1 << i for i, bit in enumerate(bits) if bit == "1")
+    return None
+
+
 # --------------------------------------------------------------------------
 # Netlist of one module
 # --------------------------------------------------------------------------
@@ -266,6 +286,108 @@ class Module:
                 if isinstance(bit, int):
                     self.public.setdefault(bit, (nname, index, len(bits)))
         self.ports = ports
+        self.relate()
+
+    # ---- comparisons that depend on each other ---------------------------
+
+    def relate(self):
+        """Group the comparisons that read the same words.
+
+        "n == 1" and "n == 2", or "a < b" and "a == b", are not independent
+        conditions: not every combination of their values can happen. A
+        group is about one word that is compared with constants, or about
+        one pair of words. It splits the values of the word (or the order of
+        the pair) into classes that no comparison of the group tells apart,
+        and holds for each comparison the classes in which it is true."""
+        found = {}               # words -> [(bit, operator, constant)]
+        for cell in self.cells.values():
+            kind, conn = cell["type"], cell["connections"]
+            par = cell.get("parameters", {})
+            if kind in COMPARE:
+                op, a, b = COMPARE[kind], conn["A"], conn["B"]
+                signed = (number(par.get("A_SIGNED", 0)) and
+                          number(par.get("B_SIGNED", 0)))
+                if signed and (op not in ("==", "!=") or len(a) != len(b)):
+                    continue     # the order of signed words is not worked out
+            elif kind == "$logic_not":
+                op, a, b = "==", conn["A"], ["0"]
+            elif kind in ("$reduce_or", "$reduce_bool"):
+                op, a, b = "!=", conn["A"], ["0"]
+            else:
+                continue
+            bit = conn["Y"][0]
+            a, b = unextended(a), unextended(b)
+            if constant(a) is not None:
+                a, b, op = b, a, MIRROR[op]
+            if not isinstance(bit, int) or constant(a) is not None:
+                continue
+            if constant(b) is not None:
+                if all(isinstance(x, int) for x in a):
+                    found.setdefault((tuple(a),), []).append(
+                        (bit, op, constant(b)))
+            else:
+                if str(a) > str(b):
+                    a, b, op = b, a, MIRROR[op]
+                found.setdefault((tuple(a), tuple(b)), []).append(
+                    (bit, op, None))
+        # (word or None, classes as (lowest, highest), {bit: its classes})
+        self.groups = []
+        for words, members in found.items():
+            if len(words) == 2:
+                if len(members) < 2:
+                    continue
+                # the difference of the two words: below, equal, above
+                word, classes = None, [(-1, -1), (0, 0), (1, 1)]
+            else:
+                word = words[0]
+                top = (1 << len(word)) - 1
+                classes, low = [], 0
+                for point in sorted({c for _, _, c in members if c <= top}):
+                    if point > low:
+                        classes.append((low, point - 1))
+                    classes.append((point, point))
+                    low = point + 1
+                if low <= top:
+                    classes.append((low, top))
+            true = {bit: {i for i, (low, _) in enumerate(classes)
+                          if HOLDS[op](low, c or 0)}
+                    for bit, op, c in members}
+            self.groups.append((word, classes, true))
+
+    def implied(self, env):
+        """The comparisons whose values follow from the values in env, as
+        {bit: value}, or None if the values in env cannot happen together."""
+        result = {}
+        for word, classes, true in self.groups:
+            given = [bit for bit in true if bit in env]
+            known = [(i, env[bit]) for i, bit in enumerate(word or ())
+                     if bit in env]
+            if not given and not known:
+                continue
+            feasible = set(range(len(classes)))
+            for bit in given:
+                feasible = (feasible & true[bit] if env[bit]
+                            else feasible - true[bit])
+            if known and len(word) <= 10:
+                # the classes with a value that has the known bits
+                feasible = {
+                    i for i in feasible if any(
+                        all((value >> k) & 1 == want for k, want in known)
+                        for value in range(classes[i][0], classes[i][1] + 1))}
+            if not feasible:
+                return None
+            for bit, ones in true.items():
+                if bit in env:
+                    continue
+                if feasible <= ones:
+                    result[bit] = 1
+                elif not feasible & ones:
+                    result[bit] = 0
+        return result
+
+    def possible(self, cube):
+        """True if the values of a cube can happen together."""
+        return self.implied(cube) is not None
 
     # ---- names -----------------------------------------------------------
 
@@ -761,11 +883,76 @@ def merge_cubes(cubes):
     return cubes
 
 
+def literals(cubes):
+    return sum(len(cube) for cube in cubes)
+
+
+def covered(cube, cubes, possible):
+    """True if every point of a cube that can happen is in one of the
+    cubes."""
+    if not possible(cube):
+        return True
+    if any(all(cube.get(k) == v for k, v in other.items())
+           for other in cubes):
+        return True
+    for other in cubes:
+        if all(cube.get(k, v) == v for k, v in other.items()):
+            # they share points: look at the two halves of the cube
+            key = min(k for k in other if k not in cube)
+            halves = []
+            for value in (0, 1):
+                half = dict(cube)
+                half[key] = value
+                halves.append(half)
+            return all(covered(half, cubes, possible) for half in halves)
+    return False
+
+
+def minimise(on, off, possible=lambda cube: True):
+    """A short sum of products that is true in the cubes of "on" and false
+    in the cubes of "off". Where neither says anything, and where
+    possible(cube) is False, it can be either.
+
+    Each cube of "on" is grown: a signal is dropped from it as long as the
+    cube stays clear of "off". Then the grown cubes that the others make
+    up for are dropped, the longest first."""
+    def clear(cube):
+        for other in off:
+            if all(cube.get(k, v) == v for k, v in other.items()):
+                both = dict(other)
+                both.update(cube)
+                if possible(both):
+                    return False
+        return True
+
+    merged = merge_cubes(on)
+    if not all(clear(cube) for cube in on):
+        return merged                 # "on" and "off" overlap: not for here
+    grown = {}
+    for cube in on:
+        for keys in (sorted(cube), sorted(cube, reverse=True)):
+            wide = dict(cube)
+            for key in keys:
+                trial = {k: v for k, v in wide.items() if k != key}
+                if clear(trial):
+                    wide = trial
+            grown[tuple(sorted(wide.items()))] = wide
+    chosen = sorted(grown.values(), key=lambda c: (-len(c), sorted(c.items())))
+    for cube in list(chosen):
+        rest = [c for c in chosen if c is not cube]
+        if all(covered(c, rest, possible) for c in on):
+            chosen = rest
+    chosen.reverse()
+    if (len(merged), literals(merged)) < (len(chosen), literals(chosen)):
+        return merged
+    return chosen
+
+
 class Diagram:
     """States, labels and edges of one machine, ready to be drawn."""
 
     def __init__(self, machine, wanted=None, self_loops=False,
-                 transfers=False):
+                 transfers=False, otherwise=False):
         module = machine.module
         self.machine = machine
         self.data = set()        # registers that are loaded with data
@@ -795,6 +982,7 @@ class Diagram:
         # and the rows are made again
         while True:
             rows = []            # (source, cube, target, {output: value})
+            self.nomatch = []    # (source, cube) without a transition
             self.undecided = set()
             for state in range(len(self.names)):
                 mine = [t for t in machine.transitions if t[0] == state]
@@ -821,36 +1009,66 @@ class Diagram:
                 name: mine[0][name] for name in names
                 if mine and all(r[name] == mine[0][name] for r in mine)}
 
-        groups = {}
-        for source, cube, target, values in rows:
-            mealy = tuple((name, values[name]) for name in names
-                          if name not in self.moore[source] and
-                          self.shown(name, values[name]))
-            groups.setdefault((source, target), {}).setdefault(
-                mealy, []).append(cube)
-        self.edges = {}          # (source, target) -> label lines
-        for (source, target), by_output in groups.items():
-            lines = []
-            for mealy, cubes in by_output.items():
-                if source == target and not mealy and not self_loops:
+        # the transitions out of a state with the same target and the same
+        # outputs become one arc: [source, target, outputs, cubes, drawn].
+        # The cubes are None for the arc that is labelled "else".
+        self.rows = rows
+        self.arcs = []
+        for state in range(len(self.names)):
+            groups = {}
+            for source, cube, target, values in rows:
+                if source != state:
                     continue
-                cubes = merge_cubes(cubes)
+                mealy = tuple((name, values[name]) for name in names
+                              if name not in self.moore[source] and
+                              self.shown(name, values[name]))
+                groups.setdefault((target, mealy), []).append(cube)
+            blocked = [cube for source, cube in self.nomatch
+                       if source == state]
+            arcs = []
+            for key, cubes in groups.items():
+                off = blocked + [cube for other, more in groups.items()
+                                 if other != key for cube in more]
+                drawn = key[0] != state or bool(key[1]) or self_loops
+                arcs.append([state, key[0], key[1],
+                             minimise(cubes, off, module.possible), drawn])
+            if (otherwise and len(arcs) > 1 and not blocked and
+                    all(arc[4] for arc in arcs)):
+                # the arc with the longest condition is the "else" one, if
+                # that condition is more than one signal
+                longest = max(arcs, key=lambda arc: len(
+                    self.condition(arc[3])))
+                if literals(longest[3]) > 1:
+                    longest[3] = None
+            self.arcs.extend(arcs)
+
+        self.edges = {}          # (source, target) -> label lines
+        for source, target, mealy, cubes, drawn in self.arcs:
+            if not drawn:
+                continue
+            if cubes is None:
+                condition = "else"
+            else:
                 for cube in cubes:
                     self.input_bits.update(cube)
-                terms = sorted(self.cube_text(c) for c in cubes)
-                condition = " | ".join(terms)
-                if len(condition) > 30:          # one alternative per line
-                    condition = " |\n".join(terms)
-                outputs = [self.output_text(n, v) for n, v in mealy]
-                text = condition + (" / " + ", ".join(outputs) if outputs
-                                    else "")
-                if outputs and len(text.split("\n")[-1]) > 40:
-                    # a long label: the outputs go below the condition
-                    text = condition + " /\n" + ",\n".join(
-                        pack(outputs, 40))
-                lines.extend(text.split("\n"))
-            if lines:
-                self.edges[(source, target)] = lines
+                condition = self.condition(cubes)
+            outputs = [self.output_text(n, v) for n, v in mealy]
+            text = condition + (" / " + ", ".join(outputs) if outputs
+                                else "")
+            if outputs and len(text.split("\n")[-1]) > 40:
+                # a long label: the outputs go below the condition
+                text = condition + " /\n" + ",\n".join(pack(outputs, 40))
+            self.edges.setdefault((source, target), []).extend(
+                text.split("\n"))
+
+    def condition(self, cubes):
+        """Text of a sum of products, with one product per line if it is
+        long."""
+        terms = sorted(self.cube_text(cube) for cube in cubes)
+        text = " | ".join(terms)
+        if len(text) > 30:
+            text = " |\n".join(terms)
+        return text
 
     def choose_targets(self, known, wanted):
         """Public signals that the machine controls: (name, bits)."""
@@ -937,6 +1155,10 @@ class Diagram:
         if mine:
             env.update(machine.state_env(mine[0][0]))
         env.update(cube)
+        implied = module.implied(env)
+        if implied is None:
+            return                     # these values cannot happen together
+        env.update(implied)
         memo, touched = {}, set()
         possible, sure = [], True
         for transition in mine:
@@ -952,6 +1174,8 @@ class Diagram:
                 possible.append(transition)
                 sure = sure and match
         if not possible:
+            if mine:
+                self.nomatch.append((mine[0][0], cube))
             return
         values = {}
         if len(possible) == 1 or not touched:
@@ -1760,6 +1984,11 @@ def main():
     parser.add_argument("--transfers", action="store_true",
                         help="also write the registers that are loaded with "
                              "data, such as 'a <= a - b'")
+    parser.add_argument("--else", dest="otherwise", action="store_true",
+                        help="label the transition with the longest "
+                             "condition out of a state 'else', where the "
+                             "drawn transitions of the state cover every "
+                             "case")
     parser.add_argument("--self-loops", action="store_true",
                         help="draw the transitions that stay in a state and "
                              "set no output")
@@ -1846,7 +2075,7 @@ def main():
     for machine in machines:
         machine.find_sync_reset()
         diagram = Diagram(machine, wanted, args.self_loops,
-                          args.transfers)
+                          args.transfers, args.otherwise)
         if args.format == "dot":
             pictures.append(write_dot(diagram, source_name))
         elif args.format == "mermaid":

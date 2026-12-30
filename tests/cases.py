@@ -60,6 +60,16 @@ CASES = [
      "sv": False, "fsm": "state",
      "sim": {"inputs": {"req": 1, "ok": 1, "clr": 1}, "outputs": ["busy"],
              "registers": ["ack", "fail", "code"], "reset": ("rst", 0)}},
+    # comparisons of one word with several constants, which are not
+    # independent conditions
+    {"name": "dispatch", "file": "dispatch.v", "top": "dispatch",
+     "sv": False, "fsm": "state",
+     "sim": {"inputs": {"cmd": 2, "level": 3, "go": 1},
+             "outputs": ["busy", "alarm"], "reset": ("rst", 0)}},
+    # "else" labels
+    {"name": "bus_ctrl_else", "netlist": "bus_ctrl", "file": "bus_ctrl.v",
+     "top": "bus_ctrl", "sv": False, "fsm": "state",
+     "options": ["--else", "--self-loops"], "sim": None},
     # register transfers
     {"name": "accum", "file": "accum.v", "top": "accum", "sv": False,
      "fsm": "state", "options": ["--transfers"],
