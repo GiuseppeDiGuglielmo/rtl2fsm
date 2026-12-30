@@ -131,23 +131,20 @@ def fail(text):
 # Yosys
 # --------------------------------------------------------------------------
 
-def run_yosys(files, top, sv, yosys, states=()):
-    """Run Yosys and return the netlist.
+# what fsm_detect says about a register that is fit to be a state register
+# but that it does not want to encode again
+INITIAL = "Register has an initialization value"
+NO_GAIN = "Users of register don't seem to benefit from recoding"
+LIKELY = r"state|fsm|(^|_)sm(_|$)"
 
-    states are registers to take as state registers although Yosys does not:
-    "NAME" or "MODULE.NAME". What Yosys said about the registers that it
-    refused is returned in the netlist under the key "rtl2fsm"."""
-    exe = shutil.which(yosys)
-    if exe is None:
-        fail("cannot find '%s'; install Yosys or use --yosys or --json"
-             % yosys)
-    for name in files:
-        if not os.path.isfile(name):
-            fail("no such file: " + name)
+
+class YosysError(Exception):
+    pass
+
+
+def yosys_script(files, top, sv, states):
     force = []
     for state in states:
-        if not re.match(r"^(\w+\.)?\w+$", state):
-            fail("--state takes NAME or MODULE.NAME, not '%s'" % state)
         chosen = "w:" + state
         if "." in state:
             chosen = "%s/w:%s" % tuple(state.split("."))
@@ -155,53 +152,113 @@ def run_yosys(files, top, sv, yosys, states=()):
         # is taken away from the copy of the design that is drawn
         force.append("delete -output %s; setattr -set fsm_encoding \"auto\" %s"
                      % (chosen, chosen))
+    # Yosys runs in a temporary folder and the logs have plain names: older
+    # versions of "tee" do not take a quoted file name
+    return "; ".join(
+        ["read_verilog -pwires %s%s" % (
+            "-sv " if sv else "",
+            " ".join('"%s"' % os.path.abspath(name) for name in files)),
+         "hierarchy " + ("-top " + top if top else "-auto-top"),
+         PREPARE,
+         "tee -o detect.log " + DETECT] + force +
+        ["tee -o extract.log " + EXTRACT, FINISH,
+         "write_json design.json"])
+
+
+def yosys_once(exe, script):
+    """(netlist, log of fsm_detect, log of fsm_extract)."""
     with tempfile.TemporaryDirectory() as tmp:
-        out = os.path.join(tmp, "design.json")
-        detect_log = os.path.join(tmp, "detect.log")
-        extract_log = os.path.join(tmp, "extract.log")
-        # Yosys runs in the temporary folder and the logs have plain names:
-        # older versions of "tee" do not take a quoted file name
-        script = "; ".join(
-            ["read_verilog -pwires %s%s" % (
-                "-sv " if sv else "",
-                " ".join('"%s"' % os.path.abspath(name) for name in files)),
-             "hierarchy " + ("-top " + top if top else "-auto-top"),
-             PREPARE,
-             "tee -o detect.log " + DETECT] + force +
-            ["tee -o extract.log " + EXTRACT, FINISH,
-             "write_json design.json"])
         run = subprocess.run([exe, "-q", "-p", script], capture_output=True,
                              text=True, cwd=tmp)
         if run.returncode != 0:
-            fail("Yosys failed:\n" + (run.stderr or run.stdout).strip())
-        with open(out) as handle:
+            raise YosysError((run.stderr or run.stdout).strip())
+        with open(os.path.join(tmp, "design.json")) as handle:
             design = json.load(handle)
         logs = []
-        for name in (detect_log, extract_log):
-            with open(name) as handle:
+        for name in ("detect.log", "extract.log"):
+            with open(os.path.join(tmp, name)) as handle:
                 logs.append(handle.read())
+    return design, logs[0], logs[1]
+
+
+def machines_of(design):
+    """(module, state register) of the machines in a netlist."""
+    return {(plain(mname), plain(str(cell["parameters"]["NAME"]).strip()))
+            for mname, module in design.get("modules", {}).items()
+            for cell in module.get("cells", {}).values()
+            if cell["type"] == "$fsm"}
+
+
+def run_yosys(files, top, sv, yosys, states=(), strict=False):
+    """Run Yosys and return the netlist.
+
+    states are registers to take as state registers although Yosys does not:
+    "NAME" or "MODULE.NAME". Unless strict is set, the registers that Yosys
+    refuses only because they have an initial value, or because it sees no
+    gain in encoding them again, are taken too; the second only if the name
+    of the register says that it is a state. What Yosys said about the
+    registers that are left is returned in the netlist under the key
+    "rtl2fsm"."""
+    exe = shutil.which(yosys)
+    if exe is None:
+        fail("cannot find '%s'; install Yosys or use --yosys or --json"
+             % yosys)
+    for name in files:
+        if not os.path.isfile(name):
+            fail("no such file: " + name)
+    states = list(states)
+    for state in states:
+        if not re.match(r"^(\w+\.)?\w+$", state):
+            fail("--state takes NAME or MODULE.NAME, not '%s'" % state)
+    try:
+        design, detect, extract = yosys_once(
+            exe, yosys_script(files, top, sv, states))
+    except YosysError as error:
+        fail("Yosys failed:\n%s" % error)
 
     # what fsm_detect said about the registers that it did not take
     refused = []
     for found in re.finditer(
             r"Not marking (\S+?)\.(\S+) as FSM state register:\n"
-            r"((?:[ \t]+\S.*\n)*)", logs[0]):
+            r"((?:[ \t]+\S.*\n)*)", detect):
         reasons = [line.strip().rstrip(".")
                    for line in found.group(3).splitlines()]
         refused.append([plain(found.group(1)), plain(found.group(2)),
                         reasons])
-    machines = {(plain(mname), plain(str(cell["parameters"]["NAME"]).strip()))
-                for mname, module in design.get("modules", {}).items()
-                for cell in module.get("cells", {}).values()
-                if cell["type"] == "$fsm"}
     for state in states:
         module, _, register = state.rpartition(".")
-        if not any(r == register and module in ("", m) for m, r in machines):
+        if not any(r == register and module in ("", m)
+                   for m, r in machines_of(design)):
             said = re.search(r"Extracting FSM `\\?%s'.*\n((?:[ \t]+\S.*\n)*)"
-                             % re.escape(register), logs[1])
+                             % re.escape(register), extract)
             fail("cannot take '%s' as a state register: %s" % (
                 state, "Yosys said:\n" + said.group(1).rstrip() if said else
                 "there is no register with this name"))
+
+    more = []
+    for module, register, reasons in refused:
+        plain_names = re.match(r"^\w+$", module) and re.match(r"^\w+$",
+                                                               register)
+        likely = INITIAL in reasons or re.search(LIKELY, register, re.I)
+        if (plain_names and likely and not strict and
+                set(reasons) <= {INITIAL, NO_GAIN}):
+            more.append("%s.%s" % (module, register))
+    if more:
+        # Yosys can fail on a register that it is made to take: then each
+        # one is tried alone, and the ones that work are taken
+        def attempt(extra):
+            try:
+                return yosys_once(exe, yosys_script(files, top, sv,
+                                                    states + extra))[0]
+            except YosysError:
+                return None
+
+        taken = attempt(more)
+        if taken is None:
+            more = [name for name in more if attempt([name]) is not None]
+            taken = attempt(more) if more else None
+        if taken is not None:
+            design = taken
     if refused:
         design["rtl2fsm"] = {"refused": refused}
     return design
@@ -509,7 +566,13 @@ class Module:
             return None
         a = self.signal(cell["connections"]["A"])
         b = self.signal(cell["connections"]["B"])
-        return (a, COMPARE[cell["type"]], b) if a and b else None
+        op = COMPARE[cell["type"]]
+        par = cell.get("parameters", {})
+        if b == "0" and not (number(par.get("A_SIGNED", 0)) and
+                             number(par.get("B_SIGNED", 0))):
+            # a word without a sign is never below 0
+            op = {"<=": "==", ">": "!="}.get(op, op)
+        return (a, op, b) if a and b else None
 
     def literal(self, bit):
         """(text, negated text) for one bit used as a condition."""
@@ -928,6 +991,14 @@ def merge_cubes(cubes):
     return cubes
 
 
+class TooMany(Exception):
+    """A machine has more rows than the limit."""
+
+
+class Skip(Exception):
+    """A machine cannot be drawn; the text says why."""
+
+
 def literals(cubes):
     return sum(len(cube) for cube in cubes)
 
@@ -1025,32 +1096,10 @@ class Diagram:
             if bit in module.driver and module.driver[bit][0] in self.cone:
                 self.loops[bit] = module.support(bit, outputs)
 
-        # a register whose next value cannot be worked out is loaded with
-        # data (a shift, a sum): it is left out, or written as a transfer,
-        # and the rows are made again
-        while True:
-            rows = []            # (source, cube, target, {output: value})
-            self.nomatch = []    # (source, cube) without a transition
-            self.undecided = set()
-            for state in range(len(self.names)):
-                mine = [t for t in machine.transitions if t[0] == state]
-                # the outputs of the machine with one value in this state
-                self.steady = {
-                    bit: mine[0][3][column]
-                    for column, bit in enumerate(machine.outputs)
-                    if mine and isinstance(bit, int) and
-                    mine[0][3][column] is not None and
-                    all(t[3][column] == mine[0][3][column] for t in mine)}
-                module.stops = {bit for bit, read in self.loops.items()
-                                if not read <= set(self.steady)}
-                self.split(mine, {}, rows)
-            if not self.undecided:
-                break
-            for name in self.undecided:
-                if transfers and name not in self.data:
-                    self.data.add(name)    # a shift or a sum of its own bits
-                else:
-                    del self.registered[name]
+        rows = self.fit(transfers, wanted is None)
+        for name in sorted(self.unknown):
+            warn("cannot work out '%s' in all states; unknown values are "
+                 "drawn as 0" % name)
         self.drop_next_state(rows)
         # a register that never keeps its value is loaded in every cycle:
         # only its values other than 0 are drawn, as for the other outputs
@@ -1126,6 +1175,92 @@ class Diagram:
         if len(text) > 30:
             text = " |\n".join(terms)
         return text
+
+    def make_rows(self, transfers, limit):
+        """The rows of the machine: (source, cube, target, {output: value}).
+        Raises TooMany if there are more of them than the limit."""
+        module, machine = self.machine.module, self.machine
+        self.limit = limit
+        # a register whose next value cannot be worked out is loaded with
+        # data (a shift, a sum): it is left out, or written as a transfer,
+        # and the rows are made again
+        while True:
+            rows = []
+            self.nomatch = []    # (source, cube) without a transition
+            self.undecided = set()
+            self.unknown = set()
+            for state in range(len(self.names)):
+                mine = [t for t in machine.transitions if t[0] == state]
+                # the outputs of the machine with one value in this state
+                self.steady = {
+                    bit: mine[0][3][column]
+                    for column, bit in enumerate(machine.outputs)
+                    if mine and isinstance(bit, int) and
+                    mine[0][3][column] is not None and
+                    all(t[3][column] == mine[0][3][column] for t in mine)}
+                module.stops = {bit for bit, read in self.loops.items()
+                                if not read <= set(self.steady)}
+                self.split(mine, {}, rows)
+            if not self.undecided:
+                return rows
+            for name in self.undecided:
+                if transfers and name not in self.data:
+                    self.data.add(name)    # a shift or a sum of its own bits
+                else:
+                    del self.registered[name]
+
+    def fit(self, transfers, choose):
+        """The rows of the machine, for the outputs that fit.
+
+        An output with conditions of its own, such as a flag that is
+        cleared by an input in every state, splits every transition in two.
+        A few of them make more rows than a picture can show. If the
+        outputs were not given with --outputs, an output is left out if it
+        alone makes half as many rows again as the transitions have, and
+        the others are taken, the cheapest first, as long as the rows stay
+        below twice the rows of the transitions."""
+        targets, registered = list(self.targets), dict(self.registered)
+        data = set(self.data)
+        everything = [name for name, _ in targets] + list(registered)
+
+        def attempt(names, limit):
+            self.targets = [t for t in targets if t[0] in names]
+            self.registered = {name: value
+                               for name, value in registered.items()
+                               if name in names}
+            self.data = set(data)
+            try:
+                return self.make_rows(transfers, limit)
+            except TooMany:
+                return None
+
+        if not choose:
+            rows = attempt(everything, MAX_SPLITS)
+            if rows is None:
+                raise Skip("its outputs depend on too many signals; choose "
+                           "fewer of them with --outputs")
+            return rows
+        alone = attempt([], MAX_SPLITS)
+        if alone is None:
+            raise Skip("its transitions depend on too many signals")
+        rows = attempt(everything, len(alone))
+        if rows is not None:
+            return rows
+        cost = {}
+        for name in everything:
+            rows = attempt([name], len(alone) * 3 // 2)
+            if rows is not None:
+                cost[name] = len(rows)
+        kept = []
+        for name in sorted(cost, key=lambda n: (cost[n], everything.index(n))):
+            if attempt(kept + [name], 2 * len(alone) + 8) is not None:
+                kept.append(name)
+        left = [name for name in everything if name not in kept]
+        if left:
+            warn("left out the outputs with conditions of their own, which "
+                 "would split the transitions too often: %s. Draw them with "
+                 "--outputs" % ", ".join(left))
+        return attempt(kept, MAX_SPLITS)
 
     def choose_targets(self, known, wanted):
         """Public signals that the machine controls: (name, bits)."""
@@ -1251,9 +1386,8 @@ class Diagram:
                 values[name] = work(bits, following, env, touched)
             sure = (sure or not touched) and None not in values.values()
         if (len(possible) > 1 or not sure) and touched:
-            if len(rows) > MAX_SPLITS:
-                fail("the machine depends on too many signals; choose the "
-                     "outputs to draw with --outputs")
+            if len(rows) > self.limit:
+                raise TooMany()
             bit = min(touched)
             for level in (0, 1):
                 wider = dict(cube)
@@ -1263,10 +1397,8 @@ class Diagram:
         for name, value in values.items():
             if value is None and name in self.registered:
                 self.undecided.add(name)
-            elif value is None and name not in self.unknown:
+            elif value is None:
                 self.unknown.add(name)
-                warn("cannot work out '%s' in all states; unknown values "
-                     "are drawn as 0" % name)
         rows.append((source, cube, target,
                      {n: (HOLD if n in self.registered else 0)
                       if v is None else v for n, v in values.items()}))
@@ -2032,6 +2164,10 @@ def main():
                         help="take this register as a state register "
                              "although Yosys does not (NAME or MODULE.NAME; "
                              "can be given more than once)")
+    parser.add_argument("--strict", action="store_true",
+                        help="draw only the registers that Yosys takes as "
+                             "state registers on its own, and the ones "
+                             "given with --state")
     parser.add_argument("--fsm", metavar="NAME",
                         help="draw only the machine with this state register "
                              "(NAME or MODULE.NAME)")
@@ -2081,8 +2217,9 @@ def main():
     args = parser.parse_args()
 
     if args.json:
-        if args.state:
-            parser.error("--state needs the Verilog files, not --json")
+        if args.state or args.strict:
+            parser.error("--state and --strict need the Verilog files, not "
+                         "--json")
         try:
             with open(args.json) as handle:
                 design = json.load(handle)
@@ -2093,7 +2230,7 @@ def main():
         source_name = os.path.basename(args.json)
     elif args.files:
         design = run_yosys(args.files, args.top, args.sv, args.yosys,
-                           args.state)
+                           args.state, args.strict)
         source_name = ", ".join(os.path.basename(f) for f in args.files)
     else:
         parser.error("give Verilog files or --json")
@@ -2111,9 +2248,10 @@ def main():
         if not any(m.name == register and plain(m.module.name) == mname
                    for m in machines):
             refused.append("Yosys did not take register '%s' of module '%s' "
-                           "as a state register (%s). Draw it with "
-                           "--state %s" % (register, mname,
-                                           "; ".join(reasons), register))
+                           "as a state register (%s)." % (
+                               register, mname, "; ".join(reasons)) + (
+                               " Draw it with --state " + register
+                               if re.match(r"^\w+$", register) else ""))
     if not machines:
         fail("Yosys found no state machine. " + (
             "\n".join(refused) if refused else
@@ -2143,14 +2281,21 @@ def main():
     pictures = []
     for machine in machines:
         machine.find_sync_reset()
-        diagram = Diagram(machine, wanted, args.self_loops,
-                          args.transfers, args.otherwise)
+        try:
+            diagram = Diagram(machine, wanted, args.self_loops,
+                              args.transfers, args.otherwise)
+        except Skip as reason:
+            warn("cannot draw '%s' of module '%s': %s" % (
+                machine.name, module_name(machine.module.name), reason))
+            continue
         if args.format == "dot":
             pictures.append(write_dot(diagram, source_name))
         elif args.format == "mermaid":
             pictures.append(write_mermaid(diagram, source_name))
         else:
             pictures.append(draw(diagram, args.layout, source_name, inline))
+    if not pictures:
+        sys.exit(1)
     text = "\n\n".join(pictures) + "\n"
     if args.format != "tikz":
         pass

@@ -92,6 +92,10 @@ CASES = [
      "sv": False, "fsm": "run", "force": ["run"],
      "sim": {"inputs": {"go": 1, "stop": 1}, "outputs": ["busy"],
              "reset": ("rst_n", 1)}},
+    # a state register with an initial value, which the script takes on
+    # its own, and an output that is left out (see the design)
+    {"name": "init_state", "file": "init_state.v", "top": "init_state",
+     "sv": False, "fsm": "state_reg", "sim": None},
     # the conditions of these two read signals inside the module, so they
     # are not simulated; only their pictures are compared
     {"name": "gcd", "file": "gcd.v", "top": "gcd", "sv": False,

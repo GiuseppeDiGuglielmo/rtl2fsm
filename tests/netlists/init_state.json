@@ -1,0 +1,566 @@
+{
+ "creator": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)",
+ "modules": {
+  "init_state": {
+   "attributes": {
+    "src": "tests/designs/init_state.v:6.1-51.10",
+    "top": "00000000000000000000000000000001"
+   },
+   "cells": {
+    "$fsm$\\state_reg$40": {
+     "attributes": {
+      "fsm_encoding": "auto",
+      "init": "00",
+      "src": "tests/designs/init_state.v:18.15-18.24"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       3,
+       4,
+       5,
+       9
+      ],
+      "CTRL_OUT": [
+       10,
+       11,
+       12
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000100",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000011",
+      "NAME": "\\state_reg",
+      "STATE_BITS": "00000000000000000000000000000010",
+      "STATE_NUM": "00000000000000000000000000000011",
+      "STATE_NUM_LOG2": "00000000000000000000000000000010",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "011000",
+      "TRANS_NUM": "00000000000000000000000000001000",
+      "TRANS_TABLE": "100--010010101--00101010---10001001----0000100-0101010000-1100110000---10010000--0000100"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    },
+    "$logic_and$tests/designs/init_state.v:33$3": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:33.31-33.44"
+     },
+     "connections": {
+      "A": [
+       4
+      ],
+      "B": [
+       5
+      ],
+      "Y": [
+       9
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "A_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "Y_WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "Y": "output"
+     },
+     "type": "$logic_and"
+    },
+    "$procdff$37": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:40.5-50.8"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       13
+      ],
+      "Q": [
+       8
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procdff$39": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:40.5-50.8"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       14
+      ],
+      "Q": [
+       7
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procmux$13": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:43.13-43.36|tests/designs/init_state.v:43.9-43.51"
+     },
+     "connections": {
+      "A": [
+       8
+      ],
+      "B": [
+       "1"
+      ],
+      "S": [
+       10
+      ],
+      "Y": [
+       15
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$15": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:44.13-44.18|tests/designs/init_state.v:44.9-44.33"
+     },
+     "connections": {
+      "A": [
+       15
+      ],
+      "B": [
+       "0"
+      ],
+      "S": [
+       6
+      ],
+      "Y": [
+       16
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$17": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:45.13-45.16|tests/designs/init_state.v:45.9-49.12"
+     },
+     "connections": {
+      "A": [
+       16
+      ],
+      "B": [
+       "0"
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       13
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$34": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/init_state.v:30.16-30.16|tests/designs/init_state.v:26.9-37.16"
+     },
+     "connections": {
+      "A": [
+       "0"
+      ],
+      "B": [
+       "1",
+       "1"
+      ],
+      "S": [
+       11,
+       12
+      ],
+      "Y": [
+       17
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "S_WIDTH": "00000000000000000000000000000010",
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$pmux"
+    },
+    "$procmux$9": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:45.13-45.16|tests/designs/init_state.v:45.9-49.12"
+     },
+     "connections": {
+      "A": [
+       17
+      ],
+      "B": [
+       "0"
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       14
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    }
+   },
+   "netnames": {
+    "$0\\ready_reg[0:0]": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:40.5-50.8"
+     },
+     "bits": [
+      14
+     ],
+     "hide_name": 1
+    },
+    "$0\\seen[0:0]": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:40.5-50.8"
+     },
+     "bits": [
+      13
+     ],
+     "hide_name": 1
+    },
+    "$0\\state_reg[1:0]": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:40.5-50.8"
+     },
+     "bits": [
+      18,
+      19
+     ],
+     "hide_name": 1
+    },
+    "$eq$tests/designs/init_state.v:43$6_Y": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:43.13-43.36"
+     },
+     "bits": [
+      10
+     ],
+     "hide_name": 1
+    },
+    "$logic_and$tests/designs/init_state.v:33$3_Y": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:33.31-33.44"
+     },
+     "bits": [
+      9
+     ],
+     "hide_name": 1
+    },
+    "$procmux$13_Y": {
+     "attributes": {},
+     "bits": [
+      15
+     ],
+     "hide_name": 1
+    },
+    "$procmux$15_Y": {
+     "attributes": {},
+     "bits": [
+      16
+     ],
+     "hide_name": 1
+    },
+    "$procmux$26_CMP": {
+     "attributes": {},
+     "bits": [
+      20
+     ],
+     "hide_name": 1
+    },
+    "$procmux$30_CMP": {
+     "attributes": {},
+     "bits": [
+      21
+     ],
+     "hide_name": 1
+    },
+    "$procmux$31_CMP": {
+     "attributes": {},
+     "bits": [
+      22
+     ],
+     "hide_name": 1
+    },
+    "$procmux$35_CMP": {
+     "attributes": {},
+     "bits": [
+      11
+     ],
+     "hide_name": 1
+    },
+    "$procmux$36_CMP": {
+     "attributes": {},
+     "bits": [
+      12
+     ],
+     "hide_name": 1
+    },
+    "STATE_BODY": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/init_state.v:15.41-15.51"
+     },
+     "bits": [
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "STATE_DONE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/init_state.v:16.22-16.32"
+     },
+     "bits": [
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "STATE_IDLE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/init_state.v:15.22-15.32"
+     },
+     "bits": [
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "clear": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:11.18-11.23"
+     },
+     "bits": [
+      6
+     ],
+     "hide_name": 0
+    },
+    "clk": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:7.18-7.21"
+     },
+     "bits": [
+      2
+     ],
+     "hide_name": 0
+    },
+    "last": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:10.18-10.22"
+     },
+     "bits": [
+      5
+     ],
+     "hide_name": 0
+    },
+    "ready": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:12.18-12.23"
+     },
+     "bits": [
+      7
+     ],
+     "hide_name": 0
+    },
+    "ready_next": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:19.33-19.43"
+     },
+     "bits": [
+      17
+     ],
+     "hide_name": 0
+    },
+    "ready_reg": {
+     "attributes": {
+      "init": "0",
+      "src": "tests/designs/init_state.v:19.15-19.24"
+     },
+     "bits": [
+      7
+     ],
+     "hide_name": 0
+    },
+    "rst": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:8.18-8.21"
+     },
+     "bits": [
+      3
+     ],
+     "hide_name": 0
+    },
+    "seen": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:13.18-13.22"
+     },
+     "bits": [
+      8
+     ],
+     "hide_name": 0
+    },
+    "valid": {
+     "attributes": {
+      "src": "tests/designs/init_state.v:9.18-9.23"
+     },
+     "bits": [
+      4
+     ],
+     "hide_name": 0
+    }
+   },
+   "ports": {
+    "clear": {
+     "bits": [
+      6
+     ],
+     "direction": "input"
+    },
+    "clk": {
+     "bits": [
+      2
+     ],
+     "direction": "input"
+    },
+    "last": {
+     "bits": [
+      5
+     ],
+     "direction": "input"
+    },
+    "ready": {
+     "bits": [
+      7
+     ],
+     "direction": "output"
+    },
+    "rst": {
+     "bits": [
+      3
+     ],
+     "direction": "input"
+    },
+    "seen": {
+     "bits": [
+      8
+     ],
+     "direction": "output"
+    },
+    "valid": {
+     "bits": [
+      4
+     ],
+     "direction": "input"
+    }
+   }
+  }
+ },
+ "rtl2fsm": {
+  "refused": [
+   [
+    "init_state",
+    "state_reg",
+    [
+     "Register has an initialization value"
+    ]
+   ]
+  ]
+ }
+}

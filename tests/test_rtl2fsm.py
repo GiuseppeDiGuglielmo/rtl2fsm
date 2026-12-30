@@ -293,6 +293,25 @@ class WithYosys(unittest.TestCase):
         self.assertIn("did not take register 'state'", err)
         self.assertIn("--state state", err)
 
+    def test_initial_value(self):
+        """A state register with an initial value is taken, unless
+        --strict is given; an output with a condition of its own is left
+        out and named."""
+        code, out, err = run(design_path("init_state.v"), "--yosys", YOSYS,
+                             "--format", "mermaid")
+        self.assertEqual(code, 0, err)
+        self.assertIn("left out", err)
+        self.assertIn("seen", err)
+        self.assertNotIn("seen", out)
+        code, out, err = run(design_path("init_state.v"), "--yosys", YOSYS,
+                             "--outputs", "seen", "--format", "mermaid")
+        self.assertEqual(code, 0, err)
+        self.assertIn("clear / seen", out)
+        code, out, err = run(design_path("init_state.v"), "--yosys", YOSYS,
+                             "--strict")
+        self.assertNotEqual(code, 0)
+        self.assertIn("--state state_reg", err)
+
     def test_state_that_is_no_register(self):
         code, out, err = run(design_path("two.v"), "--yosys", YOSYS,
                              "--state", "nope")
