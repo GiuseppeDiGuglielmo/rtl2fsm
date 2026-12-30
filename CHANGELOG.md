@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- `--list` shows the instance paths of a machine in a submodule, and the comment above a picture names the instances if there are several.
+- `--fsm` takes an instance path such as `top.u_tx.state`, or the end of one.
+
 ## 0.4.0
 
 Fixed

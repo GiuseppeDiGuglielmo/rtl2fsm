@@ -103,10 +103,10 @@ python3 rtl2fsm.py [options] file.v ...
 | `--standalone` | Writes a complete document, not only the picture. |
 | `--top MODULE` | Top module of the design. |
 | `--sv` | Reads the files as SystemVerilog. |
-| `--list` | Lists the state machines that were found and stops. |
+| `--list` | Lists the state machines that were found, with the [instances](#machines-in-submodules) of a submodule, and stops. |
 | `--state NAME` | Takes this register as a state register although Yosys does not. `NAME` or `MODULE.NAME`; can be given more than once. See [below](#when-no-state-machine-is-found). |
 | `--strict` | Draws only the registers that Yosys takes on its own and the ones given with `--state`. |
-| `--fsm NAME` | Draws only the machine with this state register. `NAME` or `MODULE.NAME`. |
+| `--fsm NAME` | Draws only the machine with this state register. `NAME`, `MODULE.NAME`, or an [instance path](#machines-in-submodules) such as `top.u_tx.NAME` or the end of one. |
 | `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions, without the ones that have [conditions of their own](#what-the-picture-shows). |
 | `--else` | Labels the transition with the longest condition out of a state `else`, where the drawn transitions of the state cover every case. |
 | `--transfers` | Also writes the registers that are loaded with data, such as `a <= a - b`. |
@@ -133,6 +133,19 @@ Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzse
 
 The `circle`, `row` and `column` layouts write edges such as `(idle) edge node {start} (run)` that are easy to change by hand. The `dot` layout writes fixed coordinates for the states and the curves.
 
+## Machines in submodules
+
+A machine is drawn once for each module, with the names that the module itself uses. `--list` says where the module is instantiated:
+
+```
+$ python3 rtl2fsm.py tests/designs/two_ports.v --list
+state in module port_ctrl: 3 states
+  two_ports.u_read
+  two_ports.u_write.u_ctrl
+```
+
+`--fsm two_ports.u_read.state`, `--fsm u_read.state` and `--fsm port_ctrl.state` all draw this machine. If a module has several instances, the comment above the picture names them.
+
 ## When no state machine is found
 
 Yosys is cautious about what it takes as a state register. The most common case in FPGA designs is a register with an initial value, such as `reg [1:0] state = IDLE;`. The script takes those on its own, and also a register with `state` or `fsm` in its name for which Yosys sees no gain in a new encoding. `--strict` turns both off.
@@ -151,7 +164,7 @@ These are known gaps. Each one has an issue with a description of the problem, w
 
 - [#11](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/11) The datapath is not drawn as a schematic. `--transfers` writes what each state does to the registers as text.
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
-- [#7](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/7) Machines in submodules are named without their instance path, and a module with several instances is drawn once.
+- Conditions stop at the ports of a module: a label shows the name of the port, not what drives it in the parent module.
 - [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz. In the `column` layout a label can still touch an edge.
 - An output with a condition of its own is left out, not drawn with that condition. A register that is loaded with a one-bit signal is drawn as two transitions, one for 0 and one for 1.
 - A transition that every state has, such as "on `stop` go to IDLE", is drawn once per state.
@@ -176,7 +189,7 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the TikZ, Graphviz and Mermaid output of seventeen test cases with stored files. Eleven of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of eighteen test cases with stored files. Eleven of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
 
 `python3 tests/fuzz.py` writes random state machines and checks each one against a simulation in the same way. For version 0.4.0, seeds 0 to 2399 were run with each of Yosys 0.33, 0.52 and 0.69: 2044 machines agreed with the simulation, none disagreed, and 356 seeds gave no machine to check.
 
