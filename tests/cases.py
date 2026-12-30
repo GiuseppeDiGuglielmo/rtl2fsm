@@ -92,6 +92,11 @@ CASES = [
      "sv": False, "fsm": "run", "force": ["run"],
      "sim": {"inputs": {"go": 1, "stop": 1}, "outputs": ["busy"],
              "reset": ("rst_n", 1)}},
+    # a register whose next value depends on a mix of its own bits
+    {"name": "mixed_load", "file": "mixed_load.v", "top": "mixed_load",
+     "sv": False, "fsm": "state",
+     "sim": {"inputs": {"go": 1, "stop": 1}, "outputs": ["busy"],
+             "reset": ("rst", 0)}},
     # a state register with an initial value, which the script takes on
     # its own, and an output that is left out (see the design)
     {"name": "init_state", "file": "init_state.v", "top": "init_state",

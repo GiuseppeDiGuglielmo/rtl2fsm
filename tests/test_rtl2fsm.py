@@ -312,6 +312,17 @@ class WithYosys(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("--state state_reg", err)
 
+    def test_lost_initial_state(self):
+        """A machine that would lose its initial state is not taken on its
+        own, and comes with a warning if it is asked for."""
+        code, out, err = run(design_path("lost_init.v"), "--yosys", YOSYS)
+        self.assertNotEqual(code, 0)
+        self.assertIn("never returns to", err)
+        code, out, err = run(design_path("lost_init.v"), "--yosys", YOSYS,
+                             "--state", "state", "--format", "mermaid")
+        self.assertEqual(code, 0, err)
+        self.assertIn("are missing in the picture", err)
+
     def test_state_that_is_no_register(self):
         code, out, err = run(design_path("two.v"), "--yosys", YOSYS,
                              "--state", "nope")

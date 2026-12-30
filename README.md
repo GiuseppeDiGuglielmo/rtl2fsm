@@ -176,7 +176,7 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the TikZ, Graphviz and Mermaid output of sixteen test cases with stored files. Ten of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of seventeen test cases with stored files. Eleven of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
 
 `python3 tests/fuzz.py` writes random state machines and checks each one against a simulation in the same way. For version 0.4.0, seeds 0 to 2399 were run with each of Yosys 0.33, 0.52 and 0.69: 2044 machines agreed with the simulation, none disagreed, and 356 seeds gave no machine to check.
 

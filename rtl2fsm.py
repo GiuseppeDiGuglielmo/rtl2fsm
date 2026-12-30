@@ -187,6 +187,22 @@ def yosys_once(exe, script):
     return design, logs[0], logs[1]
 
 
+def lost_initial(cell):
+    """The initial value of a state register if it is not one of the states
+    of its machine, else None. fsm_extract finds the states in the values
+    that the register is assigned: an initial state that the machine never
+    returns to is not among them."""
+    par = cell["parameters"]
+    text = str(cell.get("attributes", {}).get("init", "")).strip()
+    if not text or set(text) - set("01"):
+        return None
+    bits = number(par["STATE_BITS"])
+    table = par["STATE_TABLE"].strip().rjust(bits * number(par["STATE_NUM"]),
+                                             "0")
+    codes = {table[i:i + bits] for i in range(0, len(table), bits)}
+    return None if text.rjust(bits, "0") in codes else int(text, 2)
+
+
 def machines_of(design):
     """(module, state register) of the machines in a netlist."""
     return {(plain(mname), plain(str(cell["parameters"]["NAME"]).strip()))
@@ -263,6 +279,23 @@ def run_yosys(files, top, sv, yosys, states=(), strict=False):
         if taken is None:
             more = [name for name in more if attempt([name]) is not None]
             taken = attempt(more) if more else None
+        if taken is not None:
+            # a machine that lost its initial state is not taken
+            lost = {"%s.%s" % (plain(mname),
+                               plain(str(cell["parameters"]["NAME"]).strip()))
+                    for mname, module in taken.get("modules", {}).items()
+                    for cell in module.get("cells", {}).values()
+                    if cell["type"] == "$fsm" and
+                    lost_initial(cell) is not None}
+            if lost & set(more):
+                more = [name for name in more if name not in lost]
+                taken = attempt(more) if more else None
+                for name in sorted(lost):
+                    for entry in refused:
+                        if "%s.%s" % (entry[0], entry[1]) == name:
+                            entry[2].append(
+                                "Its initial value is a state that it never "
+                                "returns to, which Yosys does not extract")
         if taken is not None:
             design = taken
     if refused:
@@ -847,6 +880,7 @@ class Machine:
                 if code and set(code) <= set("01"):
                     self.enum[int(code, 2)] = plain(value.strip())
 
+        self.lost = lost_initial(cell)
         self.reset_label = None
         self.fixed = {}                # bits with a known value (no reset)
         arst = cell["connections"].get("ARST", ["0"])[0]
@@ -1083,6 +1117,7 @@ class Diagram:
     def __init__(self, machine, wanted=None, self_loops=False,
                  transfers=False, otherwise=False):
         module = machine.module
+        module.stops = set()     # nothing is left from another machine
         self.machine = machine
         self.data = set()        # registers that are loaded with data
         self.names = machine.state_names()
@@ -1423,22 +1458,33 @@ class Diagram:
         """What a register is loaded with: a number, HOLD if it keeps its
         value, or None if that is not decided."""
         module = self.machine.module
-        # the next value is worked out for a register of zeros and of ones:
-        # a bit that follows the register is kept, a bit that does not is
-        # loaded with a constant
+        # the next value is worked out for a register of zeros, of ones, and
+        # of two mixed patterns: a bit that follows the register is kept, a
+        # bit that does not is loaded with a constant
+        patterns = [[0] * len(bits), [1] * len(bits),
+                    [i % 2 for i in range(len(bits))],
+                    [1 - i % 2 for i in range(len(bits))]]
         got = []
-        for level in (0, 1):
+        for pattern in patterns:
             trial = dict(env)
-            trial.update((bit, level) for bit in bits)
+            trial.update(zip(bits, pattern))
             memo = {}
             got.append([module.value(d, trial, self.cone, memo, touched)
                         for d in following])
-        if None in got[0] or None in got[1]:
+        if any(None in values for values in got):
             return None
-        if got[0] == got[1]:
-            return sum(v << i for i, v in enumerate(got[0]))
-        if not any(got[0]) and all(got[1]):
+        if got == patterns:
             return HOLD
+        if all(values == got[0] for values in got):
+            # a constant, if it is one for every value of the register:
+            # where that is not decided, the bits of the register are met
+            # as signals, and the condition is split on them
+            memo = {}
+            now = [module.value(d, env, self.cone, memo, touched)
+                   for d in following]
+            if None in now:
+                return None
+            return sum(v << i for i, v in enumerate(now))
         return None
 
     def transfer(self, bits, following, env, touched):
@@ -2301,6 +2347,11 @@ def main():
     inline = args.styles == "inline"
     pictures = []
     for machine in machines:
+        if machine.lost is not None:
+            warn("the initial value %d of '%s' is a state that the machine "
+                 "never returns to. Yosys does not extract such a state: "
+                 "it and its transitions are missing in the picture"
+                 % (machine.lost, machine.name))
         machine.find_sync_reset()
         try:
             diagram = Diagram(machine, wanted, args.self_loops,

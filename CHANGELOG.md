@@ -7,6 +7,8 @@ Fixed
 - Several comparisons of one word, such as the `cmd == 1` and `cmd == 2` of a `case` statement, were taken as independent conditions. Labels listed combinations that cannot happen (`cmd == 3 & cmd == 1`), and some small machines failed with "depends on too many signals". Versions 0.1.0 to 0.3.0 have this fault.
 - A state register of one bit with an asynchronous reset, drawn with `--state`, was shown as an input and an output of its own machine.
 - A `--json` file that is missing or is not a netlist gave a Python traceback.
+- A register whose next value depends on a mix of its own bits could be drawn as loaded with a constant, for example `p <= 1` for `if (p[0] ^ p[1]) p <= 2; else p <= 1;`. Versions 0.2.0 and 0.3.0 have this fault.
+- A state register with an initial state that it never returns to loses that state in Yosys. The script now says so, and does not take such a register on its own.
 
 Added
 
