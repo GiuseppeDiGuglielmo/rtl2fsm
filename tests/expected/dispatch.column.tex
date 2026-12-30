@@ -24,10 +24,10 @@
 	(idle) edge[bend left=15] node[pos=0.38] {cmd == 2} (run)
 	(idle) edge[bend left=15] node {go \& cmd == 3} (stop)
 	(load) edge (run)
-	(run) edge[bend left=15] node[pos=0.27] {level == 0} (idle)
+	(run) edge[bend left=15] node[pos=0.38] {level == 0} (idle)
 	(run) edge node {level == 7 / alarm} (stop)
 	(run) edge[bend left=15] node[pos=0.38] {level \textgreater{}= 3 \& level != 7} (wait)
-	(stop) edge[bend left=15] node[pos=0.38] {cmd == 0} (idle)
-	(wait) edge[bend left=40] node {go \& level \textless{} 3} (idle)
-	(wait) edge[bend left=15] node[pos=0.38] {go \& level \textgreater{}= 3} (run);
+	(stop) edge[bend left=15] node {cmd == 0} (idle)
+	(wait) edge[bend left=60] node {go \& level \textless{} 3} (idle)
+	(wait) edge[bend left=15] node[pos=0.62] {go \& level \textgreater{}= 3} (run);
 \end{tikzpicture}

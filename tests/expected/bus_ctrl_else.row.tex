@@ -28,9 +28,9 @@
 	(addr) edge[bend left=40] node {cmd == 1} (read)
 	(write) edge[bend left=40] (wait)
 	(read) edge (wait)
-	(wait) edge[bend left=40] node {ready \& !err / ack} (idle)
+	(wait) edge[bend left=60] node {ready \& !err / ack} (idle)
 	(wait) edge[out=105, in=75, loop] node[anchor=270] {else} (wait)
 	(wait) edge node {err / irq} (fail)
-	(fail) edge[bend left=40] node {cmd == 0} (idle)
+	(fail) edge[bend left=70] node {cmd == 0} (idle)
 	(fail) edge[out=15, in=-15, loop] node[anchor=180] {cmd != 0} (fail);
 \end{tikzpicture}

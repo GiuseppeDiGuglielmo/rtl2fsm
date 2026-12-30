@@ -28,7 +28,7 @@
 	(data) edge node {baud\_tick \& mid \& last / shift} (parity)
 	(parity) edge node {rx == par \& baud\_tick \& mid} (stop)
 	(parity) edge[bend left=40] node {rx != par \& baud\_tick \& mid} (err)
-	(stop) edge[bend left=40] node {rx \& baud\_tick \& mid / valid \textless{}= 1} (idle)
+	(stop) edge[bend left=60] node {rx \& baud\_tick \& mid / valid \textless{}= 1} (idle)
 	(stop) edge node {!rx \& baud\_tick \& mid} (err)
-	(err) edge[bend left=40] node {rx} (idle);
+	(err) edge[bend left=70] node {rx} (idle);
 \end{tikzpicture}

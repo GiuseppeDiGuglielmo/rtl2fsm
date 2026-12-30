@@ -14,12 +14,12 @@
 % Outputs: ready_next, ready; outputs that are not listed are 0.
 \begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
 	\node[fsm_state] (stateidle) at (0,0) {STATE\_IDLE\\ready\_next\\ready \textless{}= 1};
-	\node[fsm_state] (statebody) at (0,-2.8) {STATE\_BODY\\ready\_next\\ready \textless{}= 1};
-	\node[fsm_state] (statedone) at (0,-5.6) {STATE\_DONE};
+	\node[fsm_state] (statebody) at (0,-8.4) {STATE\_BODY\\ready\_next\\ready \textless{}= 1};
+	\node[fsm_state] (statedone) at (0,-16.8) {STATE\_DONE};
 	\draw[fsm_init] ([yshift=0.6cm]stateidle.north) node[anchor=south] {rst} -- (stateidle.north);
 	\path[fsm_transition]
-	(stateidle) edge node[pos=0.27] {valid \& !last} (statebody)
+	(stateidle) edge node[pos=0.38] {valid \& !last} (statebody)
 	(stateidle) edge[bend left=15] node {valid \& last} (statedone)
-	(statebody) edge node {valid \& last} (statedone)
+	(statebody) edge node[pos=0.73] {valid \& last} (statedone)
 	(statedone) edge[bend left=15] (stateidle);
 \end{tikzpicture}

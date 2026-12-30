@@ -30,9 +30,9 @@
 	(parity) edge[out=285, in=255, loop] node[anchor=90] {baud\_tick \& !mid / sample \textless{}= sample + 1} (parity)
 	(parity) edge node {rx == par \& baud\_tick \& mid /\\sample \textless{}= sample + 1} (stop)
 	(parity) edge[bend left=40] node {rx != par \& baud\_tick \& mid /\\sample \textless{}= sample + 1} (err)
-	(stop) edge[bend left=40] node {rx \& baud\_tick \& mid /\\valid \textless{}= 1, sample \textless{}= sample + 1} (idle)
+	(stop) edge[bend left=60] node {rx \& baud\_tick \& mid /\\valid \textless{}= 1, sample \textless{}= sample + 1} (idle)
 	(stop) edge[out=105, in=75, loop] node[anchor=270] {baud\_tick \& !mid / sample \textless{}= sample + 1} (stop)
 	(stop) edge node {!rx \& baud\_tick \& mid /\\sample \textless{}= sample + 1} (err)
-	(err) edge[bend left=40] node {rx \& !baud\_tick\\rx \& baud\_tick / sample \textless{}= sample + 1} (idle)
+	(err) edge[bend left=70] node {rx \& !baud\_tick\\rx \& baud\_tick / sample \textless{}= sample + 1} (idle)
 	(err) edge[out=15, in=-15, loop] node[anchor=180] {!rx \& baud\_tick / sample \textless{}= sample + 1} (err);
 \end{tikzpicture}

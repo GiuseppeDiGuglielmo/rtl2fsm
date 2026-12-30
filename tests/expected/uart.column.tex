@@ -14,21 +14,21 @@
 % Outputs: shift, valid, frame_err; outputs that are not listed are 0.
 \begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
 	\node[fsm_state] (idle) at (0,0) {IDLE};
-	\node[fsm_state] (start) at (0,-2.8) {START};
-	\node[fsm_state] (data) at (0,-5.6) {DATA};
-	\node[fsm_state] (parity) at (0,-8.4) {PARITY};
-	\node[fsm_state] (stop) at (0,-11.2) {STOP};
-	\node[fsm_state] (err) at (0,-14) {ERR\\frame\_err \textless{}= 1};
+	\node[fsm_state] (start) at (0,-4.2) {START};
+	\node[fsm_state] (data) at (0,-8.4) {DATA};
+	\node[fsm_state] (parity) at (0,-12.6) {PARITY};
+	\node[fsm_state] (stop) at (0,-16.8) {STOP};
+	\node[fsm_state] (err) at (0,-21) {ERR\\frame\_err \textless{}= 1};
 	\draw[fsm_init] ([yshift=0.6cm]idle.north) node[anchor=south] {rst} -- (idle.north);
 	\path[fsm_transition]
-	(idle) edge[bend left=15] node[pos=0.27] {!rx} (start)
-	(start) edge[bend left=15] node[swap] {rx \& baud\_tick \& mid} (idle)
+	(idle) edge[bend left=15] node {!rx} (start)
+	(start) edge[bend left=15] node {rx \& baud\_tick \& mid} (idle)
 	(start) edge node {!rx \& baud\_tick \& mid} (data)
 	(data) edge[out=15, in=-15, loop] node[anchor=180] {baud\_tick \& mid \& !last / shift} (data)
 	(data) edge node {baud\_tick \& mid \& last / shift} (parity)
-	(parity) edge node {rx == par \& baud\_tick \& mid} (stop)
+	(parity) edge node[swap] {rx == par \& baud\_tick \& mid} (stop)
 	(parity) edge[bend left=40] node {rx != par \& baud\_tick \& mid} (err)
-	(stop) edge[bend left=40] node[pos=0.83] {rx \& baud\_tick \& mid / valid \textless{}= 1} (idle)
-	(stop) edge node {!rx \& baud\_tick \& mid} (err)
-	(err) edge[bend left=40] node {rx} (idle);
+	(stop) edge[bend left=60] node[pos=0.38] {rx \& baud\_tick \& mid / valid \textless{}= 1} (idle)
+	(stop) edge node[swap] {!rx \& baud\_tick \& mid} (err)
+	(err) edge[bend left=70] node {rx} (idle);
 \end{tikzpicture}

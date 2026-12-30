@@ -28,6 +28,6 @@
 	(run) edge node {level == 7 / alarm} (stop)
 	(run) edge[bend left=15] node {level \textgreater{}= 3 \& level != 7} (wait)
 	(stop) edge[bend left=15] node {cmd == 0} (idle)
-	(wait) edge[bend left=40] node {go \& level \textless{} 3} (idle)
+	(wait) edge[bend left=60] node {go \& level \textless{} 3} (idle)
 	(wait) edge[bend left=15] node {go \& level \textgreater{}= 3} (run);
 \end{tikzpicture}

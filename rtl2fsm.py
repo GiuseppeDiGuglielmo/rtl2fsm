@@ -1704,6 +1704,10 @@ def bend(source, target, positions, radius, edges):
     (x1, y1), (x2, y2) = positions[source], positions[target]
     dx, dy = x2 - x1, y2 - y1
     length = math.hypot(dx, dy)
+    # the states on the way: the edge bends away from the first one, and
+    # more for each further one, so that the edges of a row or a column lie
+    # inside each other
+    way, away = 0, 0
     for other, (x, y) in positions.items():
         if other in (source, target):
             continue
@@ -1712,8 +1716,9 @@ def bend(source, target, positions, radius, edges):
             continue
         side = (dx * (y - y1) - dy * (x - x1)) / length
         if abs(side) < radius[other] + 0.3:
-            return -40 if side > 1e-6 else 40
-    return 0
+            away = away or (-1 if side > 1e-6 else 1)
+            way += 1
+    return away * min(30 + 10 * way, 70)
 
 
 def unit(angle):
@@ -1965,7 +1970,7 @@ def draw(diagram, layout, source_name, inline=True):
     states are moved apart until nothing overlaps. If that does not help,
     the picture stays at its first size."""
     first = None
-    for grow in (1, 1.15, 1.3, 1.5, 1.75, 2):
+    for grow in (1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3):
         text, cost = draw_once(diagram, layout, source_name, inline, grow)
         if not cost:
             return text
