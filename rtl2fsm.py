@@ -2,8 +2,8 @@
 """Draw the state machines of a Verilog design as TikZ pictures.
 
 The script runs Yosys to find and extract the state machines of a design and
-writes one tikzpicture per machine. Only the controller is drawn; the
-datapath is left to the author.
+writes one tikzpicture per machine. With --datapath it writes the registers
+and operators around the controller instead, for netlistsvg to draw.
 
     rtl2fsm.py ctrl.v                         picture on standard output
     rtl2fsm.py ctrl.v --standalone -o ctrl.tex
@@ -2244,6 +2244,391 @@ def draw_once(diagram, layout, source_name, inline, grow):
 
 
 # --------------------------------------------------------------------------
+# Datapath
+# --------------------------------------------------------------------------
+
+# text in the box of a cell that netlistsvg has no symbol for
+SYMBOLS = {"$ne": "!=", "$eqx": "==", "$nex": "!=", "$mul": "*",
+           "$div": "/", "$mod": "%", "$pow": "**", "$shl": "<<",
+           "$sshl": "<<<", "$shr": ">>", "$sshr": ">>>", "$neg": "-",
+           "$logic_not": "!", "$reduce_or": "|", "$reduce_bool": "|",
+           "$reduce_and": "&"}
+# cells that netlistsvg draws with a symbol
+DRAWN = {"$add", "$sub", "$and", "$or", "$xor", "$xnor", "$not", "$eq",
+         "$lt", "$le", "$gt", "$ge", "$logic_and", "$logic_or", "$mux",
+         "$pmux", "$reduce_xor", "$reduce_xnor"}
+MUXES = {"$mux", "$pmux"}
+
+
+class Datapath:
+    """The netlist of a module as a person draws it: the state machines and
+    the logic around them are one box, the controller; the multiplexers in
+    front of a register are one; and the registers have their names.
+
+    The controller is a box without a function: its inputs are the signals
+    that its outputs depend on. "sel" of a register chooses what it is loaded
+    with and "en" says that it is loaded."""
+
+    def __init__(self, module, machines):
+        self.module = module
+        self.known = set()          # bits that the machines drive
+        self.machines = machines
+        for machine in machines:
+            self.known |= {b for b in machine.outputs if isinstance(b, int)}
+            self.known |= set(machine.state_bits)
+        self.cells = {}             # the cells that are drawn
+        self.asked = []             # bits that decide the controller outputs
+        self.outputs = {}           # output port of the controller -> bits
+        self.next_bit = 1 + max(itertools.chain(
+            module.driver, module.readers, module.public, [1]))
+        self.registers = {cname: cell for cname, cell in module.cells.items()
+                          if cell["type"] in FLIPFLOPS}
+        self.find_directions()
+        self.find_control()
+        self.build()
+
+    def find_directions(self):
+        """Yosys does not know the directions of the ports of a module whose
+        source it did not read: a bit that nothing else drives is taken as an
+        output."""
+        module = self.module
+        given = {bit for port in module.ports.values()
+                 if port["direction"] != "output" for bit in port["bits"]}
+        for cname, cell in module.cells.items():
+            ways = cell.setdefault("port_directions", {})
+            for port, bits in cell["connections"].items():
+                if port in ways:
+                    continue
+                wires = [bit for bit in bits if isinstance(bit, int)]
+                ways[port] = "input" if not wires or any(
+                    bit in given or bit in module.driver
+                    for bit in wires) else "output"
+                for index, bit in enumerate(bits):
+                    if not isinstance(bit, int):
+                        continue
+                    if ways[port] == "output":
+                        module.driver[bit] = (cname, port, index)
+                    else:
+                        module.readers.setdefault(bit, []).append(cname)
+
+    def new_bits(self, count):
+        self.next_bit += count
+        return list(range(self.next_bit - count, self.next_bit))
+
+    def whole(self, bits, kinds):
+        """The cell whose complete output is the given word, or None."""
+        found = self.module.driver.get(bits[0]) if bits else None
+        if not found:
+            return None
+        cname, port, _ = found
+        cell = self.module.cells[cname]
+        if cell["type"] in kinds and cell["connections"][port] == bits:
+            return cname
+        return None
+
+    def front(self, bits):
+        """The multiplexers whose outputs, one after the other, are the
+        given word, or None. There are several if a loop in the source
+        assigns the bits one by one."""
+        cells, low = [], 0
+        while low < len(bits):
+            cname = self.module.driver.get(bits[low], (None,))[0]
+            cell = self.module.cells.get(cname, {"type": None})
+            if cell["type"] not in MUXES:
+                return None
+            word = cell["connections"]["Y"]
+            if bits[low:low + len(word)] != word:
+                return None
+            cells.append(cname)
+            low += len(word)
+        return cells
+
+    def tree(self, front):
+        """(sources, select bits, cells) of multiplexers that give the parts
+        of one word, taken together with the ones in front of them that
+        nothing else reads; None if the parts have different selects."""
+        parts = [self.branches(cname) for cname in front]
+        if any(len(words) != len(parts[0][0]) or selects != parts[0][1]
+               for words, selects, _ in parts):
+            return None
+        sources = []
+        for pieces in zip(*(words for words, _, _ in parts)):
+            word = [bit for piece in pieces for bit in piece]
+            if word not in sources and set(word) != {"x"}:
+                sources.append(word)
+        return sources, parts[0][1], [c for part in parts for c in part[2]]
+
+    def branches(self, cname):
+        words, selects, cells, todo = [], [], [], [cname]
+        while todo:
+            name = todo.pop()
+            cells.append(name)
+            conn = self.module.cells[name]["connections"]
+            selects += conn["S"]
+            width = len(conn["A"])
+            for word in [conn["A"]] + [conn["B"][i:i + width] for i in
+                                       range(0, len(conn["B"]), width)]:
+                inner = self.whole(word, MUXES)
+                if inner and inner not in cells and not any(
+                        bit in self.module.public or
+                        set(self.module.readers.get(bit, ())) != {name}
+                        for bit in word):
+                    todo.append(inner)
+                else:
+                    words.append(word)
+        return words, selects, cells
+
+    def find_control(self):
+        """Cells that depend on a state and give a condition, or a word that
+        is chosen from constants. The multiplexers of a register that is
+        loaded with data are not among them."""
+        module, data = self.module, set()
+        for cell in self.registers.values():
+            front = self.front(cell["connections"]["D"])
+            found = self.tree(front) if front else None
+            if found and any(
+                    set(word) - {"0", "1", "x"} for word in found[0]
+                    if word != cell["connections"]["Q"]):
+                data |= set(found[2])
+        self.control, self.controlled = set(), set(self.known)
+        chosen = set()              # bits that are chosen from constants
+        size = -1
+        while size != len(self.controlled) + len(chosen):
+            size = len(self.controlled) + len(chosen)
+            for cname, cell in module.cells.items():
+                if (cname in self.control or cname in data or
+                        cell["type"] not in EVALUATED):
+                    continue
+                conn = cell["connections"]
+                constants = cell["type"] in MUXES and all(
+                    not isinstance(bit, int) or bit in chosen or
+                    bit in self.controlled for bit in conn["A"] + conn["B"])
+                if constants:
+                    chosen.update(conn["Y"])
+                if (constants or len(conn["Y"]) == 1) and any(
+                        bit in self.controlled for port, bits in conn.items()
+                        if port != "Y" for bit in bits):
+                    self.control.add(cname)
+                    self.controlled.update(conn["Y"])
+
+    def ask(self, name, bits, reasons):
+        """An output of the controller that depends on the bits "reasons"."""
+        while name in self.outputs and self.outputs[name] != bits:
+            name += "'"
+        self.outputs[name] = bits
+        self.asked += reasons
+        return bits
+
+    def choose(self, name, sources, selects):
+        """The word that the controller chooses from several ones."""
+        if len(sources) == 1:
+            return sources[0]
+        bits = {bit for word in sources for bit in word
+                if isinstance(bit, int)}
+        if bits <= self.controlled:
+            # only constants and conditions: the controller gives the value
+            return self.ask(name, self.new_bits(len(sources[0])),
+                            selects + sorted(bits))
+        select = self.ask(name + " sel", self.new_bits(
+            (len(sources) - 1).bit_length()), selects)
+        out = self.new_bits(len(sources[0]))
+        ports = (["A", "B"] if len(sources) == 2 else
+                 [str(i) for i in range(len(sources))])
+        self.add("mux of " + name, "$mux" if len(sources) == 2 else "mux",
+                 dict(zip(ports, sources), S=select), {"Y": out})
+        return out
+
+    def add(self, name, kind, inputs, outputs):
+        while name in self.cells:
+            name += "'"
+        directions = dict.fromkeys(inputs, "input")
+        directions.update(dict.fromkeys(outputs, "output"))
+        self.cells[name] = {
+            "type": kind, "parameters": {}, "attributes": {},
+            "port_directions": directions,
+            "connections": {port: list(bits) for port, bits in
+                            itertools.chain(inputs.items(),
+                                            outputs.items())}}
+
+    def add_register(self, cname):
+        conn = self.registers[cname]["connections"]
+        name = self.module.word(conn["Q"])
+        inputs = {"D": conn["D"]}
+        front = self.front(conn["D"])
+        found = self.tree(front) if front else None
+        if found:
+            sources, selects, _ = found
+            loaded = [word for word in sources if word != conn["Q"]]
+            if loaded and self.controlled & set(itertools.chain(
+                    selects, *loaded)):
+                inputs["D"] = self.choose(name, loaded, selects)
+                if len(loaded) < len(sources):
+                    inputs["EN"] = self.ask(name + " en", self.new_bits(1),
+                                            selects)
+        for port in ("ARST",) + (("CLK",) if self.clocks > 1 else ()):
+            if port in conn:
+                inputs[port] = conn[port]
+        self.add(cname, name, inputs, {"Q": conn["Q"]})
+
+    def add_cell(self, cname):
+        """Draw the cell that drives a bit."""
+        module = self.module
+        cell = module.cells[cname]
+        kind = cell["type"]
+        if cname in self.registers:
+            self.add_register(cname)
+            return
+        ways = cell["port_directions"]
+        inputs = {port: bits for port, bits in cell["connections"].items()
+                  if ways[port] == "input"}
+        outputs = {port: bits for port, bits in cell["connections"].items()
+                   if ways[port] != "input"}
+        if kind in MUXES:
+            sources, selects, _ = self.tree([cname])
+            if sources and self.controlled & set(selects):
+                out = outputs["Y"]
+                name = module.signal(out, 0) or unnamed(
+                    module.hidden.get(out[0], "mux"))
+                chosen = self.choose(name, sources, selects)
+                self.same.update(zip(out, chosen))
+                return
+        elif kind not in DRAWN:
+            if kind.startswith("$") and not kind.startswith("$paramod"):
+                kind = SYMBOLS.get(kind, kind[1:])
+            else:
+                kind = "%s: %s" % (plain(cname), module_name(kind))
+        self.add(cname, kind, inputs, outputs)
+
+    def build(self):
+        module = self.module
+        self.clocks = len({cell["connections"]["CLK"][0] for cell in
+                           module.cells.values()
+                           if "CLK" in cell.get("connections", {})})
+        self.same = {}              # bit -> bit that is drawn in its place
+        self.inputs = {}            # input port of the controller -> bits
+        done, seen = set(), 0
+        for machine in self.machines:
+            self.asked += machine.inputs + [
+                bit for bit in machine.fixed if isinstance(bit, int)]
+        # a cell that has side effects is drawn although nothing reads it
+        todo = [bit for port in module.ports.values()
+                if port["direction"] != "input" for bit in port["bits"]]
+        for cname, cell in module.cells.items():
+            if cell["type"] != "$fsm" and not any(
+                    way == "output" and cell["connections"][port]
+                    for port, way in cell["port_directions"].items()):
+                self.add_cell(cname)
+                done.add(cname)
+        while True:
+            for cell in list(self.cells.values())[seen:]:
+                for port, way in cell["port_directions"].items():
+                    if way == "input":
+                        todo += cell["connections"][port]
+            seen = len(self.cells)
+            if not todo:
+                leaves = module.leaves(self.asked, self.control, self.known)
+                self.asked, todo = [], sorted(leaves - set(
+                    itertools.chain(*self.inputs.values())))
+                self.name_inputs(todo)
+                if not todo:
+                    break
+            bit = todo.pop()
+            if not isinstance(bit, int) or bit not in module.driver:
+                continue
+            cname = module.driver[bit][0]
+            if bit in self.controlled:
+                if not any(bit in bits for bits in self.outputs.values()):
+                    word = [bit]
+                    if cname in self.control:
+                        word = module.cells[cname]["connections"]["Y"]
+                    self.ask(self.output_name(word), word, word)
+            elif cname not in done:
+                done.add(cname)
+                before = len(self.same)
+                self.add_cell(cname)
+                if len(self.same) != before:
+                    todo += [self.same[b] for b in
+                             module.cells[cname]["connections"]["Y"]]
+        for machine in self.machines[:1]:
+            names = ", ".join(m.name for m in self.machines)
+            for name in set(self.inputs) & set(self.outputs):
+                # a cell cannot have two ports with one name
+                self.outputs[name + " next"] = self.outputs.pop(name)
+            self.add("$controller", "controller (%s)" % names, self.inputs,
+                     self.outputs)
+        for cell in self.cells.values():
+            for port, bits in cell["connections"].items():
+                if cell["port_directions"][port] == "input":
+                    cell["connections"][port] = self.drawn(bits)
+
+    def drawn(self, bits):
+        out = []
+        for bit in bits:
+            while bit in self.same:
+                bit = self.same[bit]
+            out.append("x" if bit == "z" else bit)
+        return out
+
+    def output_name(self, word):
+        """Name of a controller output: the signal, or what it is for."""
+        module = self.module
+        if word[0] not in module.public:
+            for cell in self.registers.values():
+                conn = cell["connections"]
+                if word[0] in conn["D"]:
+                    low = conn["D"].index(word[0])
+                    return module.word(conn["Q"][low:low + len(word)])
+        if len(word) == 1:
+            return module.literal(word[0])[0]
+        return module.signal(word, 0) or unnamed(
+            module.hidden.get(word[0], "word"))
+
+    def name_inputs(self, bits):
+        """Input ports of the controller; the bits of a word are one port."""
+        words = {}
+        for bit in bits:
+            name = (self.module.public[bit][0] if bit in self.module.public
+                    else self.module.literal(bit)[0])
+            words.setdefault(name, []).append(bit)
+        for name, word in words.items():
+            word.sort(key=lambda b: self.module.public.get(b, (0, 0))[1])
+            while name in self.inputs:
+                name += "'"
+            self.inputs[name] = word
+
+    def netlist(self):
+        """The drawing as a JSON netlist for netlistsvg."""
+        ports, read = {}, set()
+        for cell in self.cells.values():
+            for port, bits in cell["connections"].items():
+                if cell["port_directions"][port] == "input":
+                    read.update(bits)
+        for name, port in self.module.ports.items():
+            bits = port["bits"]
+            if port["direction"] == "input":
+                if not read & set(bits):    # such as the clock
+                    continue
+            else:
+                bits = self.drawn(bits)
+            # netlistsvg has no port of both directions
+            ports[name] = {"direction": "input" if port["direction"] ==
+                           "input" else "output", "bits": bits}
+        name = module_name(self.module.name)
+        return {"creator": "rtl2fsm " + __version__, "modules": {
+            name: {"attributes": {"top": 1}, "ports": ports,
+                   "cells": self.cells, "netnames": {}}}}
+
+
+# --------------------------------------------------------------------------
+
+def write(name, text):
+    """Write to a file, or to the standard output without a name."""
+    if name:
+        with open(name, "w") as handle:
+            handle.write(text)
+    else:
+        sys.stdout.write(text)
+
 
 def main():
     parser = argparse.ArgumentParser(
@@ -2279,6 +2664,11 @@ def main():
     parser.add_argument("--transfers", action="store_true",
                         help="also write the registers that are loaded with "
                              "data, such as 'a <= a - b'")
+    parser.add_argument("--datapath", action="store_true",
+                        help="write the registers, multiplexers and operators "
+                             "of the module around its controller, as a JSON "
+                             "netlist that netlistsvg draws, and not the "
+                             "state machine. --fsm chooses the module")
     parser.add_argument("--else", dest="otherwise", action="store_true",
                         help="label the transition with the longest "
                              "condition out of a state 'else', where the "
@@ -2352,7 +2742,7 @@ def main():
                                register, mname, "; ".join(reasons)) + (
                                " Draw it with --state " + register
                                if re.match(r"^\w+$", register) else ""))
-    if not machines:
+    if not machines and not args.datapath:
         fail("Yosys found no state machine. " + (
             "\n".join(refused) if refused else
             "It looks for a register that is only compared with constants "
@@ -2369,6 +2759,7 @@ def main():
         for text in refused:
             warn(text)
         return
+    every = machines
     if args.fsm:
         where, _, register = args.fsm.rpartition(".")
         machines = [m for m in machines if m.name == register and (
@@ -2378,6 +2769,23 @@ def main():
                 for path in m.module.paths))]
         if not machines:
             fail("no state machine named '%s' (see --list)" % args.fsm)
+
+    if args.datapath:
+        modules = {m.module.name: m.module for m in machines}
+        if len(modules) > 1:
+            fail("there are state machines in several modules; choose one "
+                 "with --fsm (see --list)")
+        if not modules:
+            modules = {name: Module(name, data) for name, data in
+                       design.get("modules", {}).items()
+                       if "top" in data.get("attributes", {})}
+            if not modules:
+                fail("the netlist has no top module")
+        (name, module), = modules.items()
+        machines = [m for m in every if m.module.name == name]
+        write(args.output, json.dumps(Datapath(module, machines).netlist(),
+                                      indent=1) + "\n")
+        return
 
     wanted = None
     if args.outputs is not None:
@@ -2422,11 +2830,7 @@ def main():
     elif inline:
         text = ("% The pictures need \\usepackage{tikz} and the lines below, "
                 "once per document.\n" + setup + "\n" + text)
-    if args.output:
-        with open(args.output, "w") as handle:
-            handle.write(text)
-    else:
-        sys.stdout.write(text)
+    write(args.output, text)
 
 
 if __name__ == "__main__":

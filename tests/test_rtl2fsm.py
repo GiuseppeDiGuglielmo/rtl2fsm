@@ -33,6 +33,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 
 import cases  # noqa: E402
+import datapath  # noqa: E402
 import rtl2fsm  # noqa: E402
 
 SCRIPT = os.path.join(os.path.dirname(HERE), "rtl2fsm.py")
@@ -341,8 +342,129 @@ class Pictures(unittest.TestCase):
         self.assertIn("Outputs: en;", out)
 
 
+class Datapaths(unittest.TestCase):
+    def test_same_dependencies(self):
+        """What each register and output depends on is the same in the
+        drawing and in the module it is made from."""
+        for case in cases.CASES:
+            with open(cases.netlist(case)) as handle:
+                check_datapaths(self, json.load(handle), case["name"])
+
+    def test_gcd(self):
+        """The registers of the GCD design are loaded with the words that
+        the state diagram shows."""
+        code, out, err = run("--json", os.path.join(
+            cases.NETLISTS, "gcd.json"), "--datapath")
+        self.assertEqual(code, 0, err)
+        cells = json.loads(out)["modules"]["gcd"]["cells"]
+        with open(os.path.join(cases.NETLISTS, "gcd.json")) as handle:
+            module = rtl2fsm.Module("gcd", json.load(handle)["modules"]["gcd"])
+        muxes = {tuple(cell["connections"]["Y"]): cell["connections"]
+                 for cell in cells.values() if cell["type"] == "$mux"}
+        loaded = {}
+        for cell in cells.values():
+            if cell["type"] in ("a", "b"):
+                mux = muxes[tuple(cell["connections"]["D"])]
+                loaded[cell["type"]] = {module.word(mux[p]) for p in "AB"}
+        self.assertEqual(loaded, {"a": {"a_in", "a - b"},
+                                  "b": {"b_in", "b - a"}})
+        self.assertEqual(set(cells["$controller"]["connections"]), {
+            "rst", "go", "a == b", "a > b", "done",
+            "a sel", "a en", "b sel", "b en"})
+
+    def test_equal_names(self):
+        """Two parts with one name are both in the drawing."""
+        module = rtl2fsm.Module("m", {})
+        drawing = rtl2fsm.Datapath(module, [])
+        drawing.add("mux of a", "mux", {}, {})
+        drawing.add("mux of a", "mux", {}, {})
+        self.assertEqual(len(drawing.cells), 2)
+
+    def test_choice_of_the_module(self):
+        """Without a state machine the top module is drawn; with several
+        modules one is chosen with --fsm."""
+        with open(os.path.join(cases.NETLISTS, "two_ports.json")) as handle:
+            design = json.load(handle)
+        with tempfile.TemporaryDirectory() as folder:
+            name = os.path.join(folder, "design.json")
+
+            def drawn(*options):
+                with open(name, "w") as handle:
+                    json.dump(design, handle)
+                return run("--json", name, "--datapath", *options)
+
+            code, out, err = drawn()
+            self.assertEqual(list(json.loads(out)["modules"]), ["port_ctrl"])
+            design["modules"]["other"] = design["modules"]["port_ctrl"]
+            self.assertNotEqual(drawn()[0], 0)
+            code, out, err = drawn("--fsm", "other.state")
+            self.assertEqual(list(json.loads(out)["modules"]), ["other"])
+            del design["modules"]["other"], design["modules"]["port_ctrl"]
+            code, out, err = drawn()
+            self.assertEqual(list(json.loads(out)["modules"]), ["two_ports"])
+
+
+def check_datapaths(test, design, what):
+    for name, data in design["modules"].items():
+        module = rtl2fsm.Module(name, data)
+        machines = [rtl2fsm.Machine(module, cname) for cname, cell in
+                    module.cells.items() if cell["type"] == "$fsm"]
+        (drawing,) = rtl2fsm.Datapath(
+            module, machines).netlist()["modules"].values()
+        test.assertEqual(datapath.check(data, drawing, [
+            bit for m in machines for bit in m.state_bits]), [],
+            "%s, module %s" % (what, name))
+
+
 @unittest.skipUnless(YOSYS, "Yosys is not installed")
 class WithYosys(unittest.TestCase):
+    def test_datapath_of_loops_and_next_states(self):
+        """A register that is assigned bit by bit is one register with one
+        multiplexer, and a next state that is read by other logic stays in
+        the controller."""
+        source = """
+            module serial (input clk, input rst, input go, input last,
+                           input rx, output reg [3:0] r, output early);
+              localparam IDLE = 2'd0, MOVE = 2'd1, DONE = 2'd2;
+              reg [1:0] state, next;
+              integer i;
+              assign early = next == DONE;
+              always @(*) case (state)
+                IDLE: next = go ? MOVE : IDLE;
+                MOVE: next = last ? DONE : MOVE;
+                default: next = IDLE;
+              endcase
+              always @(posedge clk) state <= rst ? IDLE : next;
+              always @(posedge clk)
+                if (rst) r <= 4'd0;
+                else if (state == MOVE) begin
+                  r[3] <= rx;
+                  for (i = 0; i < 3; i = i + 1) r[i] <= r[i + 1];
+                end
+            endmodule"""
+        with tempfile.TemporaryDirectory() as folder:
+            name = os.path.join(folder, "serial.v")
+            with open(name, "w") as handle:
+                handle.write(source)
+            design = rtl2fsm.run_yosys([name], None, False, YOSYS)
+            code, out, err = run("--yosys", YOSYS, "--datapath", name)
+        check_datapaths(self, design, "serial")
+        cells = json.loads(out)["modules"]["serial"]["cells"]
+        self.assertEqual(sorted(cell["type"] for cell in cells.values()),
+                         ["$mux", "controller (state)", "r"])
+        self.assertEqual(set(cells["$controller"]["connections"]), {
+            "rst", "go", "last", "early", "r sel", "r en"})
+
+    def test_datapath_of_random_machines(self):
+        import fuzz
+        with tempfile.TemporaryDirectory() as folder:
+            name = os.path.join(folder, "design.v")
+            for seed in range(20):
+                with open(name, "w") as handle:
+                    handle.write(fuzz.design(seed)[0])
+                check_datapaths(self, rtl2fsm.run_yosys(
+                    [name], None, False, YOSYS), "seed %d" % seed)
+
     def test_no_state_machine(self):
         code, out, err = run(design_path("none.v"), "--yosys", YOSYS)
         self.assertNotEqual(code, 0)

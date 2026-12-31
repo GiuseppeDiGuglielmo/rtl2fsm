@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- `--datapath` writes the registers, multiplexers and operators around the controller as a netlist that [netlistsvg](https://github.com/nturley/netlistsvg) draws.
+
 ## 0.5.0
 
 - `--list` shows the instance paths of a machine in a submodule, and the comment above a picture names the instances if there are several.

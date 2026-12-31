@@ -105,6 +105,9 @@ CASES = [
     # conditions at the ports of the top module, so it is not simulated
     {"name": "two_ports", "file": "two_ports.v", "top": "two_ports",
      "sv": False, "fsm": "state", "sim": None},
+    # for --datapath (see the design)
+    {"name": "shifter", "file": "shifter.v", "top": "shifter",
+     "sv": False, "fsm": "state", "sim": None},
     # the conditions of these two read signals inside the module, so they
     # are not simulated; only their pictures are compared
     {"name": "gcd", "file": "gcd.v", "top": "gcd", "sv": False,

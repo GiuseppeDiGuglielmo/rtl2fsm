@@ -1,0 +1,873 @@
+{
+ "creator": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)",
+ "modules": {
+  "shifter": {
+   "attributes": {
+    "src": "tests/designs/shifter.v:4.1-32.10",
+    "top": "00000000000000000000000000000001"
+   },
+   "cells": {
+    "$fsm$\\state$37": {
+     "attributes": {
+      "fsm_encoding": "auto",
+      "src": "tests/designs/shifter.v:8.12-8.17"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       3,
+       4
+      ],
+      "CTRL_OUT": [
+       32,
+       33,
+       34,
+       35
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000010",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000100",
+      "NAME": "\\state",
+      "STATE_BITS": "00000000000000000000000000000010",
+      "STATE_NUM": "00000000000000000000000000000011",
+      "STATE_NUM_LOG2": "00000000000000000000000000000010",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "011000",
+      "TRANS_NUM": "00000000000000000000000000001000",
+      "TRANS_TABLE": "10-001100110-1001001011001011101-10001110100000111001010000000-10000000000000000"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    },
+    "$not$tests/designs/shifter.v:11$2": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:11.28-11.30"
+     },
+     "connections": {
+      "A": [
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22
+      ],
+      "Y": [
+       36,
+       37,
+       38,
+       39,
+       40,
+       41,
+       42,
+       43
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "A_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000001000",
+      "Y_WIDTH": "00000000000000000000000000001000"
+     },
+     "port_directions": {
+      "A": "input",
+      "Y": "output"
+     },
+     "type": "$not"
+    },
+    "$procdff$34": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:13.2-31.6"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       44,
+       45,
+       46,
+       47,
+       48,
+       49,
+       50,
+       51
+      ],
+      "Q": [
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000001000"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procdff$35": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:13.2-31.6"
+     },
+     "connections": {
+      "CLK": [
+       2
+      ],
+      "D": [
+       52
+      ],
+      "Q": [
+       23
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "CLK_POLARITY": "1",
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "CLK": "input",
+      "D": "input",
+      "Q": "output"
+     },
+     "type": "$dff"
+    },
+    "$procmux$25": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "parallel_case": "00000000000000000000000000000001",
+      "src": "tests/designs/shifter.v:23.36-23.36|tests/designs/shifter.v:22.6-26.13"
+     },
+     "connections": {
+      "A": [
+       53,
+       54,
+       55,
+       56,
+       57,
+       58,
+       59,
+       60
+      ],
+      "B": [
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       "0",
+       "0",
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21
+      ],
+      "S": [
+       6,
+       5
+      ],
+      "Y": [
+       61,
+       62,
+       63,
+       64,
+       65,
+       66,
+       67,
+       68
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "S_WIDTH": "00000000000000000000000000000010",
+      "WIDTH": "00000000000000000000000000001000"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$pmux"
+    },
+    "$procmux$28": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/shifter.v:19.43-19.43|tests/designs/shifter.v:17.4-30.11"
+     },
+     "connections": {
+      "A": [
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22
+      ],
+      "B": [
+       61,
+       62,
+       63,
+       64,
+       65,
+       66,
+       67,
+       68,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14
+      ],
+      "S": [
+       34,
+       35
+      ],
+      "Y": [
+       69,
+       70,
+       71,
+       72,
+       73,
+       74,
+       75,
+       76
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "S_WIDTH": "00000000000000000000000000000010",
+      "WIDTH": "00000000000000000000000000001000"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$pmux"
+    },
+    "$procmux$32": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/shifter.v:14.7-14.10|tests/designs/shifter.v:14.3-31.6"
+     },
+     "connections": {
+      "A": [
+       69,
+       70,
+       71,
+       72,
+       73,
+       74,
+       75,
+       76
+      ],
+      "B": [
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       44,
+       45,
+       46,
+       47,
+       48,
+       49,
+       50,
+       51
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000001000"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$procmux$9": {
+     "attributes": {
+      "full_case": "00000000000000000000000000000001",
+      "src": "tests/designs/shifter.v:14.7-14.10|tests/designs/shifter.v:14.3-31.6"
+     },
+     "connections": {
+      "A": [
+       77
+      ],
+      "B": [
+       "0"
+      ],
+      "S": [
+       3
+      ],
+      "Y": [
+       52
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$ternary$tests/designs/shifter.v:11$3": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:11.17-11.30"
+     },
+     "connections": {
+      "A": [
+       36,
+       37,
+       38,
+       39,
+       40,
+       41,
+       42,
+       43
+      ],
+      "B": [
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22
+      ],
+      "S": [
+       32
+      ],
+      "Y": [
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       30,
+       31
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "WIDTH": "00000000000000000000000000001000"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "S": "input",
+      "Y": "output"
+     },
+     "type": "$mux"
+    },
+    "$xor$tests/designs/shifter.v:16$6": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:16.11-16.32"
+     },
+     "connections": {
+      "A": [
+       23
+      ],
+      "B": [
+       33
+      ],
+      "Y": [
+       77
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "A_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "Y_WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "Y": "output"
+     },
+     "type": "$xor"
+    },
+    "u_reverse": {
+     "attributes": {
+      "module_not_derived": "00000000000000000000000000000001",
+      "src": "tests/designs/shifter.v:12.10-12.45"
+     },
+     "connections": {
+      "out": [
+       53,
+       54,
+       55,
+       56,
+       57,
+       58,
+       59,
+       60
+      ],
+      "word": [
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22
+      ]
+     },
+     "hide_name": 0,
+     "parameters": {},
+     "type": "reverse"
+    }
+   },
+   "netnames": {
+    "$0\\odd[0:0]": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:13.2-31.6"
+     },
+     "bits": [
+      52
+     ],
+     "hide_name": 1
+    },
+    "$0\\r[7:0]": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:13.2-31.6"
+     },
+     "bits": [
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51
+     ],
+     "hide_name": 1
+    },
+    "$0\\state[1:0]": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:13.2-31.6"
+     },
+     "bits": [
+      78,
+      79
+     ],
+     "hide_name": 1
+    },
+    "$eq$tests/designs/shifter.v:16$5_Y": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:16.18-16.31"
+     },
+     "bits": [
+      33
+     ],
+     "hide_name": 1
+    },
+    "$not$tests/designs/shifter.v:11$2_Y": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:11.28-11.30"
+     },
+     "bits": [
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43
+     ],
+     "hide_name": 1
+    },
+    "$procmux$15_CMP": {
+     "attributes": {},
+     "bits": [
+      80
+     ],
+     "hide_name": 1
+    },
+    "$procmux$16_CMP": {
+     "attributes": {},
+     "bits": [
+      81
+     ],
+     "hide_name": 1
+    },
+    "$procmux$19_CMP": {
+     "attributes": {},
+     "bits": [
+      82
+     ],
+     "hide_name": 1
+    },
+    "$procmux$25_Y": {
+     "attributes": {},
+     "bits": [
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      67,
+      68
+     ],
+     "hide_name": 1
+    },
+    "$procmux$28_Y": {
+     "attributes": {},
+     "bits": [
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76
+     ],
+     "hide_name": 1
+    },
+    "$procmux$29_CMP": {
+     "attributes": {},
+     "bits": [
+      34
+     ],
+     "hide_name": 1
+    },
+    "$procmux$30_CMP": {
+     "attributes": {},
+     "bits": [
+      35
+     ],
+     "hide_name": 1
+    },
+    "$xor$tests/designs/shifter.v:16$6_Y": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:16.11-16.32"
+     },
+     "bits": [
+      77
+     ],
+     "hide_name": 1
+    },
+    "IDLE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/shifter.v:7.13-7.17"
+     },
+     "bits": [
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "LOAD": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/shifter.v:7.26-7.30"
+     },
+     "bits": [
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "MOVE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/shifter.v:7.39-7.43"
+     },
+     "bits": [
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "busy": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:6.44-6.48"
+     },
+     "bits": [
+      32
+     ],
+     "hide_name": 0
+    },
+    "clk": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:4.23-4.26"
+     },
+     "bits": [
+      2
+     ],
+     "hide_name": 0
+    },
+    "d": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:5.29-5.30"
+     },
+     "bits": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ],
+     "hide_name": 0
+    },
+    "go": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:4.45-4.47"
+     },
+     "bits": [
+      4
+     ],
+     "hide_name": 0
+    },
+    "left": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:4.55-4.59"
+     },
+     "bits": [
+      5
+     ],
+     "hide_name": 0
+    },
+    "odd": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:5.63-5.66"
+     },
+     "bits": [
+      23
+     ],
+     "hide_name": 0
+    },
+    "r": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:5.49-5.50"
+     },
+     "bits": [
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22
+     ],
+     "hide_name": 0
+    },
+    "right": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:4.67-4.72"
+     },
+     "bits": [
+      6
+     ],
+     "hide_name": 0
+    },
+    "rst": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:4.34-4.37"
+     },
+     "bits": [
+      3
+     ],
+     "hide_name": 0
+    },
+    "shown": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:6.30-6.35"
+     },
+     "bits": [
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+     ],
+     "hide_name": 0
+    },
+    "swapped": {
+     "attributes": {
+      "src": "tests/designs/shifter.v:9.13-9.20"
+     },
+     "bits": [
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60
+     ],
+     "hide_name": 0
+    }
+   },
+   "ports": {
+    "busy": {
+     "bits": [
+      32
+     ],
+     "direction": "output"
+    },
+    "clk": {
+     "bits": [
+      2
+     ],
+     "direction": "input"
+    },
+    "d": {
+     "bits": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+     ],
+     "direction": "input"
+    },
+    "go": {
+     "bits": [
+      4
+     ],
+     "direction": "input"
+    },
+    "left": {
+     "bits": [
+      5
+     ],
+     "direction": "input"
+    },
+    "odd": {
+     "bits": [
+      23
+     ],
+     "direction": "output"
+    },
+    "r": {
+     "bits": [
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22
+     ],
+     "direction": "output"
+    },
+    "right": {
+     "bits": [
+      6
+     ],
+     "direction": "input"
+    },
+    "rst": {
+     "bits": [
+      3
+     ],
+     "direction": "input"
+    },
+    "shown": {
+     "bits": [
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+     ],
+     "direction": "output"
+    }
+   }
+  }
+ },
+ "rtl2fsm": {
+  "refused": [
+   [
+    "shifter",
+    "state",
+    [
+     "Users of register don't seem to benefit from recoding"
+    ]
+   ]
+  ]
+ }
+}

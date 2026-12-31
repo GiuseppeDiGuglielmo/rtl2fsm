@@ -4,7 +4,7 @@ Draws the state machines of a Verilog or SystemVerilog design as TikZ pictures f
 
 It runs [Yosys](https://github.com/YosysHQ/yosys) to find and extract the state machines, then writes one diagram per machine: named states, transitions labelled with their conditions, and Moore and Mealy outputs. The TikZ output is ordinary code that you can paste into a paper or a slide and edit by hand.
 
-With `--transfers` it also writes what each state does to the registers of the datapath, such as `a <= a - b`. The datapath itself is not drawn as a schematic; see [what is missing](#what-is-missing).
+With `--transfers` it also writes what each state does to the registers of the datapath, such as `a <= a - b`. With `--datapath` it prepares a [schematic of the datapath](#datapath).
 
 ## Example
 
@@ -77,6 +77,21 @@ python3 rtl2fsm.py tests/designs/gcd.v --transfers --standalone -o gcd.tex
 
 <img src="docs/gcd.png" width="420" alt="State diagram of a GCD circuit with the register transfers a <= a - b and b <= b - a in its states">
 
+## Datapath
+
+With `--datapath` the script writes the hardware around the state machine, as a file for [netlistsvg](https://github.com/nturley/netlistsvg), which draws it (it needs Node.js):
+
+```
+python3 rtl2fsm.py tests/designs/gcd.v --datapath -o gcd.json
+npx netlistsvg gcd.json -o gcd.svg
+```
+
+<img src="docs/gcd_datapath.png" width="480" alt="Schematic of the GCD circuit: the registers a and b, two subtractors, two comparators, two multiplexers and the controller">
+
+The state machine and the logic around it are one box, the controller. For a register, `sel` chooses what it is loaded with and `en` says that it is loaded; the state diagram shows when. The multiplexers in front of a register are drawn as one. The clock is not drawn, unless there are several.
+
+One module is drawn. If several have a state machine, `--fsm` chooses one; if none has, it is the top module. Large modules give a picture that is correct but hard to read.
+
 ## Install
 
 The tool is one Python file with no Python dependencies. Copy `rtl2fsm.py` and run it with `python3`, or install the `rtl2fsm` command with pip:
@@ -112,6 +127,7 @@ python3 rtl2fsm.py [options] file.v ...
 | `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions, without the ones that have [conditions of their own](#what-the-picture-shows). |
 | `--else` | Labels the transition with the longest condition out of a state `else`, where the drawn transitions of the state cover every case. |
 | `--transfers` | Also writes the registers that are loaded with data, such as `a <= a - b`. |
+| `--datapath` | Writes the [datapath](#datapath) for netlistsvg instead of the state machine. The options for pictures have no effect on it. |
 | `--self-loops` | Also draws the transitions that stay in a state and set no output. |
 | `--format NAME` | `tikz` (default), `dot` for a Graphviz file, or `mermaid` for a Mermaid state diagram. The three options below are for `tikz` only. |
 | `--layout NAME` | `circle`, `row`, `column` or `dot`. The default is a circle up to four states and `dot` above that. |
@@ -164,7 +180,7 @@ python3 rtl2fsm.py tests/designs/port_state.v --state state
 
 These are known gaps. Each one has an issue with a description of the problem, where to look in the code, and how to tell that it is done.
 
-- [#11](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/11) The datapath is not drawn as a schematic. `--transfers` writes what each state does to the registers as text.
+- [#11](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/11) The datapath is not drawn as TikZ. `--datapath` needs netlistsvg, which writes an SVG file.
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - Conditions stop at the ports of a module: a label shows the name of the port, not what drives it in the parent module.
 - [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz. In the `column` layout a label can still touch an edge.
@@ -191,7 +207,9 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the TikZ, Graphviz and Mermaid output of eighteen test cases with stored files. Eleven of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of nineteen test cases with stored files. Eleven of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
+
+For `--datapath` the tests check that every register and output depends on the same signals in the drawing as in the design. They do not check which value the controller chooses. The same check was run on 247 modules of the open-source projects below and on 300 random designs, with no difference.
 
 `python3 tests/fuzz.py` writes random state machines and checks each one against a simulation in the same way. For version 0.4.0, seeds 0 to 2399 were run with each of Yosys 0.33, 0.52 and 0.69: 2044 machines agreed with the simulation, none disagreed, and 356 seeds gave no machine to check.
 

@@ -42,6 +42,7 @@ The file is in the order of the data flow. The section comments in the file have
 | Outputs and labels | `Diagram` turns the transitions into edges with labels. `choose_targets` picks the outputs and `choose_registers` the registered outputs (`next_value` works out what a register is loaded with; with `--transfers`, `transfer` and `source` follow the multiplexers in front of a register to the word it is loaded with, and `Module.word` writes that word), `split` decides the next state and outputs over the base signals of a state, and gives the rows. `fit` leaves out the outputs that would make too many rows. The rows of a state with the same target and outputs become one arc; `minimise` shortens its condition and `cube_text` writes it. |
 | Layout | `place` (circle, row, column), `place_dot` (Graphviz), `bend`, `free_direction`, and `Labels`, which puts each label where it overlaps nothing. |
 | Graphviz and Mermaid | `write_dot` and `write_mermaid`, the writers of `--format dot` and `--format mermaid`. They need no layout. |
+| Datapath | `Datapath` makes the netlist of `--datapath`. `find_control` finds the logic that goes into the controller, `tree` takes the multiplexers in front of a word together, and `build` starts at the outputs and adds what they need. `tests/datapath.py` checks the result against the module. |
 | TikZ | `draw` writes the picture. `STYLES` are the styles of the inline mode. `main` is the command line. |
 
 Facts that are easy to get wrong:
