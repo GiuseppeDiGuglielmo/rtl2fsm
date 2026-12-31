@@ -974,7 +974,7 @@ class Latex(unittest.TestCase):
 
     def test_pictures_compile(self):
         for case in cases.CASES:
-            for layout in ["grid", "circle"] + (["dot"] if DOT else []):
+            for layout in cases.LAYOUTS + (["dot"] if DOT else []):
                 with self.subTest(design=case["name"], layout=layout):
                     self.compile("--json", cases.netlist(case),
                                  "--layout", layout,

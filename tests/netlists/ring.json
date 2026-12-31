@@ -1,0 +1,428 @@
+{
+ "creator": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)",
+ "modules": {
+  "ring": {
+   "attributes": {
+    "src": "tests/designs/ring.v:3.1-38.10",
+    "top": "00000000000000000000000000000001"
+   },
+   "cells": {
+    "$fsm$\\state$54": {
+     "attributes": {
+      "fsm_encoding": "auto",
+      "src": "tests/designs/ring.v:13.15-13.20"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       3,
+       4,
+       5
+      ],
+      "CTRL_OUT": [
+       6
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000011",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000001",
+      "NAME": "\\state",
+      "STATE_BITS": "00000000000000000000000000000100",
+      "STATE_NUM": "00000000000000000000000000001110",
+      "STATE_NUM_LOG2": "00000000000000000000000000000100",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "01111011001111010101100100010110101000101100010010000000",
+      "TRANS_NUM": "00000000000000000000000000101011",
+      "TRANS_TABLE": "1101-00110101101-10000101101--1000001100-00110001100-10001101100--1000001011-00101101011-10001001011--1000001010-00101011010--1000011010-10000011001-00100101001-10011001001--1000001000-00100001000-10010101000--1000000111-00011100111-10010000111--1000000110-10110100110-00011000110--1000000101-10110000101-00010100101--1000000100010101100100000010000100--10000001001-0000000011-10101000011-00001100011--1000000010-10100100010-00001000010--1000000001-10100000001-00000100001--1000000000-10011100000--1000000000-0000000"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    }
+   },
+   "netnames": {
+    "$0\\state[3:0]": {
+     "attributes": {
+      "src": "tests/designs/ring.v:17.5-37.20"
+     },
+     "bits": [
+      7,
+      8,
+      9,
+      10
+     ],
+     "hide_name": 1
+    },
+    "$procmux$10_CMP": {
+     "attributes": {},
+     "bits": [
+      11
+     ],
+     "hide_name": 1
+    },
+    "$procmux$13_CMP": {
+     "attributes": {},
+     "bits": [
+      12
+     ],
+     "hide_name": 1
+    },
+    "$procmux$16_CMP": {
+     "attributes": {},
+     "bits": [
+      13
+     ],
+     "hide_name": 1
+    },
+    "$procmux$19_CMP": {
+     "attributes": {},
+     "bits": [
+      14
+     ],
+     "hide_name": 1
+    },
+    "$procmux$22_CMP": {
+     "attributes": {},
+     "bits": [
+      15
+     ],
+     "hide_name": 1
+    },
+    "$procmux$25_CMP": {
+     "attributes": {},
+     "bits": [
+      16
+     ],
+     "hide_name": 1
+    },
+    "$procmux$28_CMP": {
+     "attributes": {},
+     "bits": [
+      17
+     ],
+     "hide_name": 1
+    },
+    "$procmux$31_CMP": {
+     "attributes": {},
+     "bits": [
+      18
+     ],
+     "hide_name": 1
+    },
+    "$procmux$34_CMP": {
+     "attributes": {},
+     "bits": [
+      19
+     ],
+     "hide_name": 1
+    },
+    "$procmux$37_CMP": {
+     "attributes": {},
+     "bits": [
+      20
+     ],
+     "hide_name": 1
+    },
+    "$procmux$43_CMP": {
+     "attributes": {},
+     "bits": [
+      21
+     ],
+     "hide_name": 1
+    },
+    "$procmux$46_CMP": {
+     "attributes": {},
+     "bits": [
+      22
+     ],
+     "hide_name": 1
+    },
+    "$procmux$49_CMP": {
+     "attributes": {},
+     "bits": [
+      23
+     ],
+     "hide_name": 1
+    },
+    "$procmux$7_CMP": {
+     "attributes": {},
+     "bits": [
+      24
+     ],
+     "hide_name": 1
+    },
+    "S0": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:10.16-10.18"
+     },
+     "bits": [
+      "0",
+      "0",
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "S1": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:10.27-10.29"
+     },
+     "bits": [
+      "1",
+      "0",
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "S10": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:12.16-12.19"
+     },
+     "bits": [
+      "0",
+      "1",
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "S11": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:12.29-12.32"
+     },
+     "bits": [
+      "1",
+      "1",
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "S12": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:12.42-12.45"
+     },
+     "bits": [
+      "0",
+      "0",
+      "1",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "S13": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:12.55-12.58"
+     },
+     "bits": [
+      "1",
+      "0",
+      "1",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "S2": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:10.38-10.40"
+     },
+     "bits": [
+      "0",
+      "1",
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "S3": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:10.49-10.51"
+     },
+     "bits": [
+      "1",
+      "1",
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "S4": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:10.60-10.62"
+     },
+     "bits": [
+      "0",
+      "0",
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "S5": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:11.16-11.18"
+     },
+     "bits": [
+      "1",
+      "0",
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "S6": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:11.27-11.29"
+     },
+     "bits": [
+      "0",
+      "1",
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "S7": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:11.38-11.40"
+     },
+     "bits": [
+      "1",
+      "1",
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "S8": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:11.49-11.51"
+     },
+     "bits": [
+      "0",
+      "0",
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "S9": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/ring.v:11.60-11.62"
+     },
+     "bits": [
+      "1",
+      "0",
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "clk": {
+     "attributes": {
+      "src": "tests/designs/ring.v:4.17-4.20"
+     },
+     "bits": [
+      2
+     ],
+     "hide_name": 0
+    },
+    "go": {
+     "attributes": {
+      "src": "tests/designs/ring.v:6.17-6.19"
+     },
+     "bits": [
+      4
+     ],
+     "hide_name": 0
+    },
+    "last": {
+     "attributes": {
+      "src": "tests/designs/ring.v:8.17-8.21"
+     },
+     "bits": [
+      6
+     ],
+     "hide_name": 0
+    },
+    "rst": {
+     "attributes": {
+      "src": "tests/designs/ring.v:5.17-5.20"
+     },
+     "bits": [
+      3
+     ],
+     "hide_name": 0
+    },
+    "skip": {
+     "attributes": {
+      "src": "tests/designs/ring.v:7.17-7.21"
+     },
+     "bits": [
+      5
+     ],
+     "hide_name": 0
+    }
+   },
+   "ports": {
+    "clk": {
+     "bits": [
+      2
+     ],
+     "direction": "input"
+    },
+    "go": {
+     "bits": [
+      4
+     ],
+     "direction": "input"
+    },
+    "last": {
+     "bits": [
+      6
+     ],
+     "direction": "output"
+    },
+    "rst": {
+     "bits": [
+      3
+     ],
+     "direction": "input"
+    },
+    "skip": {
+     "bits": [
+      5
+     ],
+     "direction": "input"
+    }
+   }
+  }
+ }
+}

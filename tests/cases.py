@@ -133,6 +133,10 @@ CASES = [
                         "dir": 1},
              "reset": ("rst", 0), "outputs": [], "registers": ["mode"],
              "own": ["ack", "error"]}},
+    {"name": "ring", "file": "ring.v", "top": "ring", "sv": False,
+     "fsm": "state",
+     "sim": {"inputs": {"go": 1, "skip": 1}, "outputs": ["last"],
+             "reset": ("rst", 0)}},
     # the conditions of these two read signals inside the module, so they
     # are not simulated; only their pictures are compared
     {"name": "gcd", "file": "gcd.v", "top": "gcd", "sv": False,

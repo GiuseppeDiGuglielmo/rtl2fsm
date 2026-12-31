@@ -4,6 +4,7 @@
 
 - A machine that depends on too many signals, such as `cpu_state` of PicoRV32, is drawn with conditions that stop at the inputs of the state machine. Before, it was not drawn.
 - Fixed: a state that every other state enters on a condition such as `rst_n && fault` was drawn as the reset state, and its transitions were missing.
+- A picture with states more than about 36 cm apart compiles; LaTeX stopped with "Dimension too large" before. This happened first with `--layout row` and long labels, which are now numbered there.
 
 ## 0.8.0
 

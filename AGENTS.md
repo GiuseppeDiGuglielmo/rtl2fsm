@@ -55,6 +55,7 @@ Facts that are easy to get wrong:
 - For a state register of one bit, Yosys leaves the register in the netlist and the `$fsm` cell reads it as an input. `Machine.find_state_bits` finds such inputs and replaces them by the bit of the state code.
 - Older Yosys versions do not accept a quoted file name after `tee -o`, so Yosys runs in the temporary folder and the logs have plain names.
 - A label is written in one line. If labels overlap, `draw` moves the states apart and tries again. If that does not help, it numbers the long labels and lists them below the picture, and in the end it keeps the picture with the fewest overlaps.
+- TikZ cannot work out where an edge meets the box of a state if the two states are more than about 36 cm apart ("Dimension too large"), whatever the bend. `draw_once` writes edges longer than `LONG_EDGE` as curves with explicit points.
 - Mermaid reads a state named `state` or `note` as a keyword, so `write_mermaid` prefixes every state id with `s_`.
 - Label sizes are estimates (0.14 cm per character, 0.3 cm per line), because the script cannot measure text.
 - `n == 1` and `n == 2` are two nets, but not two independent conditions. Before `relate` existed, a `case` on a word gave labels such as `n == 3 & n == 1` and machines that could not be drawn. Anything that splits on conditions must ask `Module.implied`.

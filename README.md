@@ -209,7 +209,7 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the TikZ, Graphviz and Mermaid output of twenty-three test cases with stored files. Fifteen of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of twenty-four test cases with stored files. Sixteen of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
 
 For `--datapath` the tests check that every register and output depends on the same signals in the drawing as in the design. They do not check which value the controller chooses. The same check was run on 247 modules of the open-source projects below and on 300 random designs, with no difference.
 

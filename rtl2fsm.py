@@ -2055,14 +2055,19 @@ class Diagram:
 # Layout
 # --------------------------------------------------------------------------
 
-def place(diagram, layout, radius):
+# TeX cannot work out where an edge meets the box of a state if the states are
+# more than about 36 cm apart: longer edges are written with all their points
+LONG_EDGE = 30
+
+
+def place(diagram, layout, radius, texts):
     """Coordinates in centimetres for each state."""
     states = diagram.order()
     count = len(states)
     # distance between two states: room for the longest label
     longest = max([text_box(lines, 0.14, 0.3)[0]
-                   for edge, lines in diagram.edges.items()
-                   if edge[0] != edge[1]] or [0])
+                   for edge, lines in texts.items()
+                   if edge in diagram.edges and edge[0] != edge[1]] or [0])
     step = max(3.4, 2 * max(radius.values()) + 0.8 * longest + 0.6)
     if layout == "circle" and count == 2:
         layout = "row"
@@ -2719,7 +2724,7 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
                      for state, (x, y) in cells.items()}
     elif routes is None:
         positions = {state: (grow * x, grow * y) for state, (x, y) in
-                     place(diagram, layout, radius).items()}
+                     place(diagram, layout, radius, texts).items()}
     labels = Labels()
     for state in order:
         labels.boxes.append(shape.box(positions[state]))
@@ -2915,6 +2920,14 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
         out.append("\t\\path[%s]" % edge_style)
         ordered = sorted(diagram.edges, key=lambda e: (order.index(e[0]),
                                                        order.index(e[1])))
+        long = [edge for edge in ordered if math.hypot(
+            positions[edge[0]][0] - positions[edge[1]][0],
+            positions[edge[0]][1] - positions[edge[1]][1]) > LONG_EDGE]
+        if long and not numbered:
+            labels.cost += 1             # shorter labels may help
+        if len(long) == len(ordered):
+            out.pop()
+        curves = []
         for edge in ordered:
             source, target = edge
             label = r"\\".join(tex(line) for line in texts[edge])
@@ -2934,10 +2947,20 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
             if label:
                 label = "node%s {%s} " % (
                     "[%s]" % ", ".join(node) if node else "", label)
+            if edge in long:
+                curve = labels.curves[edge]
+                start, one, two, end = (
+                    "(%s,%s)" % (coordinate(x), coordinate(y)) for x, y in
+                    (curve.p0, curve.p1, curve.p2, curve.p3))
+                curves.append("\t\\draw[%s] %s .. controls %s and %s .. %s%s;"
+                              % (edge_style, start, one, two, label, end))
+                continue
             out.append("\t(%s) edge%s %s(%s)" % (
                 nodes[source], "[%s]" % options if options else "", label,
                 nodes[target]))
-        out[-1] += ";"
+        if len(long) < len(ordered):
+            out[-1] += ";"
+        out += curves
     if listed or diagram.everywhere:
         lines = []
         for text in diagram.everywhere:
