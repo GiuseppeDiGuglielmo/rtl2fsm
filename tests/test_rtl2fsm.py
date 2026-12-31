@@ -28,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -248,6 +249,46 @@ class Pictures(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertNotIn("any", out)
         self.assertGreater(out.count("fault"), 8)
+
+    def test_outputs_with_conditions_of_their_own(self):
+        """They have the values that --outputs draws at the transitions,
+        whose labels stay without them."""
+        with open(cases.netlist({"name": "init_state"})) as handle:
+            design = json.load(handle)["modules"]["init_state"]
+        module = rtl2fsm.Module("init_state", design)
+        machine = rtl2fsm.Machine(module, next(
+            name for name, cell in module.cells.items()
+            if cell["type"] == "$fsm"))
+        machine.find_sync_reset()
+        diagram = rtl2fsm.Diagram(machine)
+        self.assertEqual({name: diagram.own_lines(state)
+                          for state, name in enumerate(diagram.names)}, {
+            "STATE_IDLE": ["seen <= 0 if clear"],
+            "STATE_BODY": ["seen <= 0 if clear"],
+            "STATE_DONE": ["seen <= 1 if !clear", "seen <= 0 if clear"]})
+        labels = sum(diagram.edges.values(), [])
+        self.assertFalse([text for text in labels if "clear" in text])
+        # a line of the text takes 11pt, and the first needs its own height
+        lines = max(len(diagram.state_lines(state))
+                    for state in range(len(diagram.names)))
+        self.assertGreater(rtl2fsm.Shape(diagram).height,
+                           lines * 11 * 2.54 / 72.27 + 0.4)
+        forced = rtl2fsm.Diagram(machine, ["seen"], True)
+        self.assertGreater(len(forced.rows), 2 * len(diagram.rows) - 2)
+        for state, cube, _, values in forced.rows:
+            free = sorted({b for own in diagram.own[state] for c in own[2]
+                           for b in c} - set(cube))
+            for bits in itertools.product((0, 1), repeat=len(free)):
+                known = {**cube, **dict(zip(free, bits))}
+                self.assertEqual(own_values(diagram, state, known.get),
+                                 values)
+        # one with more conditions than fit is left out and named
+        with mock.patch.object(rtl2fsm, "MAX_PRODUCTS", 1), \
+                mock.patch.object(rtl2fsm, "warn") as warn:
+            diagram = rtl2fsm.Diagram(machine)
+        self.assertEqual(sum(diagram.own.values(), []), [])
+        self.assertIn("left out", warn.call_args[0][0])
+        self.assertIn("seen", warn.call_args[0][0])
 
     def test_part_of_a_cube(self):
         def possible(cube):
@@ -562,14 +603,15 @@ class WithYosys(unittest.TestCase):
 
     def test_initial_value(self):
         """A state register with an initial value is taken, unless
-        --strict is given; an output with a condition of its own is left
-        out and named."""
+        --strict is given; an output with a condition of its own is written
+        in the states."""
         code, out, err = run(design_path("init_state.v"), "--yosys", YOSYS,
                              "--format", "mermaid")
         self.assertEqual(code, 0, err)
-        self.assertIn("left out", err)
-        self.assertIn("seen", err)
-        self.assertNotIn("seen", out)
+        self.assertNotIn("left out", err)
+        self.assertIn("seen #lt;= 0 if clear", out)
+        self.assertFalse([line for line in out.split("\n")
+                          if "-->" in line and "seen" in line])
         code, out, err = run(design_path("init_state.v"), "--yosys", YOSYS,
                              "--outputs", "seen", "--format", "mermaid")
         self.assertEqual(code, 0, err)
@@ -616,6 +658,18 @@ OPERATORS = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b,
              "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b}
 
 
+def own_values(diagram, state, value):
+    """The values of the outputs with conditions of their own in a state,
+    where value(bit) is the value of a signal."""
+    found = {}
+    for name, result, cubes in diagram.own[state]:
+        if any(all(value(b) == v for b, v in cube.items())
+               for cube in cubes):
+            assert name not in found, name     # one value at a time
+            found[name] = result
+    return found
+
+
 def simulate(test, case, design):
     """Compare the extracted transitions of a design with a simulation of
     every state and every input combination."""
@@ -641,7 +695,13 @@ def simulate(test, case, design):
     test.assertEqual(set(names), set(sim["outputs"]))
     registers = list(diagram.registered)
     test.assertEqual(set(registers), set(sim.get("registers", [])))
-    sizes = {name: len(diagram.registered[name][0]) for name in registers}
+    # the outputs with conditions of their own are simulated with the others
+    drawn_once = names + registers
+    own = {name for cases_ in diagram.own.values() for name, _, _ in cases_}
+    test.assertEqual(own, set(sim.get("own", [])))
+    names = names + sorted(own - diagram.registers)
+    registers = registers + sorted(own & diagram.registers)
+    sizes = {name: len(diagram.signals[name][0]) for name in registers}
 
     def leaf(bit, env):
         if bit in module.public:
@@ -660,8 +720,11 @@ def simulate(test, case, design):
     bench = ["`timescale 1ns/1ps", "module tb;", "reg clk = 0;"]
     bench += ["reg [%d:0] %s = 0;" % (w - 1, n) for n, w in widths]
     bench += ["reg %s = %d;" % reset]
-    bench += ["wire [%d:0] %s;" % (len(dict(diagram.targets)[n]) - 1, n)
+    bench += ["wire [%d:0] %s;" % (len(diagram.signals[n]) - 1, n)
               for n in names]
+    inside = [n for n in names if "\\" + n not in module.ports and
+              n not in module.ports]
+    bench += ["assign %s = dut.%s;" % (n, n) for n in inside]
     bench += ["wire [%d:0] %s;" % (sizes[n] - 1, n) for n in registers]
     bench += ["reg [%d:0] e_%s;" % (sizes[n] - 1, n) for n in registers]
 
@@ -670,7 +733,9 @@ def simulate(test, case, design):
         match = [row for row in rows if row[0] == state and
                  all(leaf(b, env) == v for b, v in row[1].items())]
         test.assertEqual(len(match), 1, (diagram.names[state], env))
-        return match[0]
+        source, cube, target, values = match[0]
+        return source, cube, target, {
+            **values, **own_values(diagram, state, lambda bit: leaf(bit, env))}
 
     def check_arcs(state, vector, row):
         """The arc that the labels of the picture choose for an input has
@@ -678,8 +743,8 @@ def simulate(test, case, design):
         env = {n: x for (n, _), x in zip(widths, vector)}
         for variant in variants:
             where = (diagram.names[state], env)
-            full = {name: value for name, value in row[3].items()
-                    if variant.shown(name, value)}
+            full = {name: row[3][name] for name in drawn_once
+                    if variant.shown(name, row[3][name])}
             # the arrows from "any state" go before the others
             first = [arc for arc in variant.common if any(
                 all(leaf(b, env) == v for b, v in cube.items())
@@ -700,7 +765,7 @@ def simulate(test, case, design):
                 match = [arc for arc in mine if arc[3] is None]
             test.assertEqual(len(match), 1, where)
             mealy = tuple(
-                (name, row[3][name]) for name in names + registers
+                (name, row[3][name]) for name in drawn_once
                 if name not in variant.moore[state] and
                 variant.shown(name, row[3][name]))
             test.assertEqual(tuple(match[0][1:3]), (row[2], mealy), where)
@@ -715,11 +780,15 @@ def simulate(test, case, design):
             return re.sub(r"(?<![\w.'])([A-Za-z_]\w*)", r"dut.\1", loaded[1])
         return str(loaded)
     ports = ", ".join(".%s(%s)" % (n, n) for n in ["clk", reset[0]] +
-                      list(sim["inputs"]) + names + registers)
+                      list(sim["inputs"]) + registers +
+                      [n for n in names if n not in inside])
     bench += ["%s dut(%s);" % (top, ports), "initial begin"]
     # what the registered outputs hold before the clock edge: all zeros for
     # one input combination, all ones for the next
     before = {}
+    # an "always @*" block runs once something that it reads changes, so a
+    # state register with an initial value has to leave it first
+    bench.append("force dut.%s = %d; #1;" % (register, machine.codes[-1]))
     for state, code in enumerate(machine.codes):
         for k, vector in enumerate(vectors):
             before[code, vector] = {n: (k % 2) * ((1 << sizes[n]) - 1)

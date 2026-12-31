@@ -13,7 +13,7 @@
 % Inputs: baud_tick, last, mid, rx, rx == par.
 % Outputs: shift, data, valid, frame_err, sample, bitcnt, par; outputs that are not listed are 0.
 \begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
-	fsm_state/.append style={minimum width=2.36cm, minimum height=1.14cm}]
+	fsm_state/.append style={minimum width=2.36cm, minimum height=1.21cm}]
 	\node[fsm_state] (idle) at (0,0) {IDLE\\\scriptsize sample \textless{}= 0};
 	\node[fsm_state] (start) at (0,-2.8) {START\\\scriptsize bitcnt \textless{}= 0\\\scriptsize par \textless{}= 0};
 	\node[fsm_state] (data) at (0,-5.6) {DATA};

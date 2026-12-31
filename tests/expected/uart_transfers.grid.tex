@@ -13,13 +13,13 @@
 % Inputs: baud_tick, last, mid, rx, rx == par.
 % Outputs: shift, data, valid, frame_err, sample, bitcnt, par; outputs that are not listed are 0.
 \begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
-	fsm_state/.append style={minimum width=2.36cm, minimum height=1.14cm}]
+	fsm_state/.append style={minimum width=2.36cm, minimum height=1.21cm}]
 	\node[fsm_state] (idle) at (4.51,0) {IDLE\\\scriptsize sample \textless{}= 0};
-	\node[fsm_state] (start) at (9.02,-3.41) {START\\\scriptsize bitcnt \textless{}= 0\\\scriptsize par \textless{}= 0};
-	\node[fsm_state] (data) at (9.02,-6.82) {DATA};
-	\node[fsm_state] (parity) at (4.51,-6.82) {PARITY};
-	\node[fsm_state] (stop) at (0,-3.41) {STOP};
-	\node[fsm_state] (err) at (4.51,-3.41) {ERR\\\scriptsize frame\_err \textless{}= 1};
+	\node[fsm_state] (start) at (9.02,-3.49) {START\\\scriptsize bitcnt \textless{}= 0\\\scriptsize par \textless{}= 0};
+	\node[fsm_state] (data) at (9.02,-6.98) {DATA};
+	\node[fsm_state] (parity) at (4.51,-6.98) {PARITY};
+	\node[fsm_state] (stop) at (0,-3.49) {STOP};
+	\node[fsm_state] (err) at (4.51,-3.49) {ERR\\\scriptsize frame\_err \textless{}= 1};
 	\draw[fsm_init] ([yshift=0.6cm]idle.north) node[anchor=south] {rst} -- (idle.north);
 	\path[fsm_transition]
 	(idle) edge[bend left=18] node {!rx} (start)

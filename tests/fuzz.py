@@ -8,7 +8,8 @@
 Each seed gives a small Verilog module with a state machine: two to six
 states, conditions on single inputs and on words that are compared with
 constants and with each other, nested "if" and "case", outputs that depend
-on the state (Moore) and on the transition (Mealy), and registered outputs.
+on the state (Moore) and on the transition (Mealy), registered outputs, and
+two outputs with conditions of their own.
 The script extracts the machine, and every state and input combination is
 simulated and compared with the rows and with the labels of the picture
 (see "simulate" in test_rtl2fsm.py).
@@ -172,6 +173,13 @@ def design(seed):
         text += body + ["end", clocked,
                         "  if (%s) state <= %s; else state <= nxt;" % (
                             active, states[0])]
+    # outputs with conditions of their own, last: the seeds keep the rest
+    text[0] = text[0][:-2] + ", output own, output reg flag);"
+    text += ["assign own = (state == %s) & (%s) & (%s);" % (
+                 rng.choice(states), atom(), atom()),
+             clocked, "  if (%s) flag <= 0;" % active,
+             "  else if (%s) flag <= 0;" % atom(),
+             "  else if (state == %s) flag <= 1;" % rng.choice(states)]
     text.append("endmodule")
     inputs = {name: 1 for name in bits}
     inputs.update({"sel": 2} if has_sel else {})
@@ -218,7 +226,8 @@ def check(seed, yosys, folder):
                     "sv": False, "fsm": "state",
                     "sim": {"inputs": inputs, "reset": reset,
                             "outputs": [n for n, _ in diagram.targets],
-                            "registers": list(diagram.registered)}}
+                            "registers": list(diagram.registered),
+                            "own": [own[0] for own in diagram.own[0]]}}
             test_rtl2fsm.simulate(Checks(), case, netlist)
     except (Exception, SystemExit, rtl2fsm.Skip):
         return "FAIL", traceback.format_exc() + said.getvalue()
