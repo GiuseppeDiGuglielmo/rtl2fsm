@@ -920,6 +920,8 @@ class Machine:
         self.lost = lost_initial(cell)
         self.reset_label = None
         self.fixed = {}                # bits with a known value (no reset)
+        self.cone = module.fanout(b for b in self.outputs
+                                  if isinstance(b, int))
         arst = cell["connections"].get("ARST", ["0"])[0]
         if isinstance(arst, int):
             high = number(par.get("ARST_POLARITY", "1"))
@@ -963,6 +965,16 @@ class Machine:
         return {bit: (self.codes[state] >> index) & 1
                 for bit, index in self.state_bits.items()}
 
+    def happens(self, cube):
+        """False if the inputs of the machine cannot have these values
+        together, because one of them is worked out from others."""
+        for bit, want in cube.items():
+            others = {b: v for b, v in cube.items() if b != bit}
+            if self.module.value(bit, {**self.fixed, **others}, self.cone,
+                                 {}, Touched()) == 1 - want:
+                return False
+        return True
+
     def find_sync_reset(self):
         """An input that sends every state to the same one is a reset."""
         states = {t[0] for t in self.transitions}
@@ -972,21 +984,27 @@ class Machine:
                 continue
             for level in (1, 0):
                 active = [t for t in self.transitions
-                          if t[1].get(bit, level) == level]
+                          if t[1].get(bit, level) == level and
+                          self.happens({**t[1], bit: level})]
                 targets = {t[2] for t in active}
                 if len(targets) != 1 or {t[0] for t in active} != states:
                     continue
                 if not any(bit in t[1] for t in self.transitions):
                     continue
                 target = targets.pop()
-                if self.reset is not None and target != self.reset:
-                    continue
                 name = self.module.literal(bit)[0]
                 likely = re.search(r"rst|reset|clr|clear|init", name, re.I)
-                candidates.append((not likely, bit, level, target))
+                named = bit in self.module.public
+                # without an asynchronous reset, the reset state of Yosys is
+                # a guess: a signal with the name of a reset knows better
+                doubt = self.reset not in (None, target)
+                if doubt and not (likely and named):
+                    continue
+                candidates.append((not likely, not named, doubt, bit, level,
+                                   target))
         if not candidates or self.reset_label:
             return
-        _, bit, level, target = min(candidates)
+        *_, bit, level, target = min(candidates)
         self.reset = target
         self.reset_label = self.module.literal(bit)[1 - level]
         self.fixed[bit] = 1 - level
@@ -1180,11 +1198,11 @@ class Diagram:
                  transfers=False, otherwise=False, common=True):
         module = machine.module
         module.stops = set()     # nothing is left from another machine
+        self.possible = module.possible     # table_rows knows more
         self.machine = machine
         self.data = set()        # registers that are loaded with data
         self.names = machine.state_names()
-        self.cone = module.fanout(b for b in machine.outputs
-                                  if isinstance(b, int))
+        self.cone = machine.cone
         known = (set(machine.outputs) | set(machine.fixed) |
                  set(machine.state_bits))
         self.targets = self.choose_targets(known, wanted)
@@ -1245,7 +1263,7 @@ class Diagram:
         for _, _, cubes in self.common:
             for cube in cubes:
                 rows = [(row[0], part) + row[2:] for row in rows
-                        for part in without(row[1], cube, module.possible)]
+                        for part in without(row[1], cube, self.possible)]
 
         # the transitions out of a state with the same target and the same
         # outputs become one arc: [source, target, outputs, cubes, drawn].
@@ -1266,7 +1284,7 @@ class Diagram:
                                  if other != key for cube in more]
                 drawn = key[0] != state or bool(key[1]) or self_loops
                 arcs.append([state, key[0], key[1],
-                             minimise(cubes, off, module.possible), drawn])
+                             minimise(cubes, off, self.possible), drawn])
             if (otherwise and len(arcs) > 1 and not blocked and
                     all(arc[4] for arc in arcs)):
                 # the arc with the longest condition is the "else" one, if
@@ -1300,7 +1318,7 @@ class Diagram:
         A condition counts if in every state it leads to the same target,
         and sets the same outputs apart from those that the state shows.
         It must make at least three edges unnecessary."""
-        possible = self.machine.module.possible
+        possible = self.possible
         states = range(len(self.names))
         if len(states) < 4:
             return []
@@ -1443,15 +1461,20 @@ class Diagram:
             except TooMany:
                 return None
 
-        if not choose:
-            rows = attempt(everything, MAX_SPLITS)
-            if rows is None:
-                raise Skip("its outputs depend on too many signals; choose "
-                           "fewer of them with --outputs")
+        rows = None if choose else attempt(everything, MAX_SPLITS)
+        if rows is not None:
             return rows
         alone = attempt([], MAX_SPLITS)
         if alone is None:
-            raise Skip("its transitions depend on too many signals")
+            self.targets, self.registered = targets, registered
+            rows = self.table_rows()
+            kept = {name for name, _ in self.targets} | set(self.registered)
+            self.write_own([name for name in everything if name not in kept],
+                           transfers, hint="")
+            return rows
+        if not choose:
+            raise Skip("its outputs depend on too many signals; choose "
+                       "fewer of them with --outputs")
         kept = everything
         rows = attempt(everything, len(alone))
         if rows is None:
@@ -1474,28 +1497,79 @@ class Diagram:
         if splitting:
             kept = [name for name in kept if name not in splitting]
             rows = attempt(kept, MAX_SPLITS)
-        loaded = [self.after_reset(following)
-                  for _, following in registered.values()]
+        back = self.write_own([name for name in everything
+                               if name not in kept and name not in skip],
+                              transfers, splitting)
+        if back:
+            rows = attempt(kept + back, MAX_SPLITS)
+        return rows
+
+    def write_own(self, names, transfers, splitting=(),
+                  hint=". Draw them with --outputs"):
+        """Write outputs in the states, with their conditions, and name those
+        that take too many. Of the splitting ones these are returned."""
+        loaded = [self.after_reset(self.signals[name][1])
+                  for name in self.registers]
         left, back = [], []
-        for name in everything:
-            if name in kept or name in skip or (
-                    name in dict(targets) and
-                    list(dict(targets)[name]) in loaded):
+        for name in names:
+            if (name not in self.registers and
+                    list(self.signals[name]) in loaded):
                 continue         # the register that it is loaded into says it
             found = self.find_own(name, transfers)
-            if found is None and name in splitting:
-                back.append(name)
-            elif found is None:
-                left.append(name)
+            if found is None:
+                (back if name in splitting else left).append(name)
             for state, cases in enumerate(found or []):
                 self.own[state].extend(cases)
         if left:
             warn("left out the outputs with conditions of their own, which "
-                 "would split the transitions too often: %s. Draw them with "
-                 "--outputs" % ", ".join(left))
-        if back:
-            rows = attempt(kept + back, MAX_SPLITS)
-        return rows
+                 "would split the transitions too often: %s%s" % (
+                     ", ".join(left), hint))
+        return back
+
+    def table_rows(self):
+        """The rows of a machine that depends on too many signals: the
+        transitions as Yosys has them. A condition reads the inputs of the
+        machine, and not the logic behind them. An output is only here if it
+        has one value in each state."""
+        machine, rows, self.nomatch = self.machine, [], []
+
+        def possible(cube):
+            return (machine.module.possible({**machine.fixed, **cube}) and
+                    machine.happens(cube))
+        self.possible = possible
+        kept = {name for name, _ in self.targets} | set(self.registered)
+        for state in range(len(self.names)):
+            mine = self.enter(state)
+            seen, memo = {}, {}
+            always = self.environment(mine, {})
+            for _, cube, target, outs in mine:
+                # an input can read what the state decides
+                told = {bit: machine.module.value(bit, always, self.cone,
+                                                  memo, Touched())
+                        for bit in cube}
+                cube = {bit: want for bit, want in cube.items()
+                        if told[bit] != want}
+                env = self.environment(mine, cube)
+                if (env is None or not possible(cube) or
+                        any(told[bit] is not None for bit in cube)):
+                    continue
+                env, known = self.taken(env, outs), {}
+                for name in sorted(kept):
+                    value = self.output_value(name, env, known, Touched())
+                    if value is None or seen.setdefault(name, value) != value:
+                        kept.discard(name)
+                rows.append((state, cube, target, seen))
+        if len(rows) > MAX_SPLITS:
+            raise Skip("it has more than %d transitions" % MAX_SPLITS)
+        warn("'%s' of module '%s' depends on too many signals: its "
+             "conditions stop at the inputs of the state machine, and the "
+             "logic behind them is left out" % (
+                 machine.name, module_name(machine.module.name)))
+        self.targets = [t for t in self.targets if t[0] in kept]
+        self.registered = {name: value for name, value in
+                           self.registered.items() if name in kept}
+        return [row[:3] + ({name: row[3][name] for name in kept},)
+                for row in rows]
 
     def find_splitting(self, rows, names):
         """The outputs that are not the same each time a transition to
@@ -1912,6 +1986,9 @@ class Diagram:
                     parts.append("%s=%d" % (plain(name), value))
                     continue
             parts.append(plain(module.literal(bit)[1 - cube[bit]]))
+        if len(parts) > 1:
+            parts = ["(%s)" % part if re.search(r" [&|^]+ ", part) and
+                     not part.startswith("!(") else part for part in parts]
         return " & ".join(parts)
 
     def output_text(self, name, value):

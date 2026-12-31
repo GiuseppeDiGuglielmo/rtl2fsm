@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- A machine that depends on too many signals, such as `cpu_state` of PicoRV32, is drawn with conditions that stop at the inputs of the state machine. Before, it was not drawn.
+- Fixed: a state that every other state enters on a condition such as `rst_n && fault` was drawn as the reset state, and its transitions were missing.
+
 ## 0.8.0
 
 - An output with a condition of its own is written in its states with that condition, such as `seen <= 0 if clear`, and no longer left out. The transitions keep their labels. What every state has is written once, after "any state", and long conditions are numbered and listed below the picture. One with a very long condition is still left out and named in a message.
