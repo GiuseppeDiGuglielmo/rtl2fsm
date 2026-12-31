@@ -125,7 +125,7 @@ python3 rtl2fsm.py [options] file.v ...
 | `--state NAME` | Takes this register as a state register although Yosys does not. `NAME` or `MODULE.NAME`; can be given more than once. See [below](#when-no-state-machine-is-found). |
 | `--strict` | Draws only the registers that Yosys takes on its own and the ones given with `--state`. |
 | `--fsm NAME` | Draws only the machine with this state register. `NAME`, `MODULE.NAME`, or an [instance path](#machines-in-submodules) such as `top.u_tx.NAME` or the end of one. |
-| `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions, without the ones that have [conditions of their own](#what-the-picture-shows). |
+| `--outputs A,B` | Signals to draw as outputs. The default is every named signal that depends only on the state and on conditions. The ones given here are drawn at the transitions even if they have [conditions of their own](#what-the-picture-shows). |
 | `--else` | Labels the transition with the longest condition out of a state `else`, where the drawn transitions of the state cover every case. |
 | `--transfers` | Also writes the registers that are loaded with data, such as `a <= a - b`. |
 | `--datapath` | Writes the [datapath](#datapath) for netlistsvg instead of the state machine. The options for pictures have no effect on it. |
@@ -147,7 +147,7 @@ Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzse
 - **Outputs** are written in a state if they are set on every transition that leaves it (Moore), and after a slash on the transition otherwise (Mealy). Outputs that are not listed are 0.
 - **Registered outputs** are written as `name <= value` where the machine loads them with a constant. Where such a register is not listed it keeps its value; a register that is loaded in every cycle is listed only where the value is not 0.
 - **Register transfers** (`--transfers`) are written in the same way for the registers that are loaded with data: a signal, an expression such as `a - b`, or a concatenation such as `{rx, data[7:1]}`. A machine with counters gets long labels; `--outputs A,B` chooses what is written.
-- **Outputs with conditions of their own** are left out. A flag that an input clears in every state would split every transition in two, once with the flag and once without. The script names what it left out, and `--outputs A,B` draws it.
+- **Outputs with conditions of their own** are written in the state with their condition, such as `ack if valid & !full` or `seen <= 0 if clear`. At the transitions, a flag that an input clears in every state would split every transition in two, once with the flag and once without; `--outputs A,B` draws it that way. An output that needs more than four products in a state is left out, and the script names it.
 - **Reset**: a synchronous reset is the arrow into the reset state, not a transition out of every state.
 - **Self-loops** that set no output are left out unless you ask for them.
 - **Transitions that every state has**, such as "on `stop` go to IDLE", are drawn once, as an arrow labelled "any state". Like a reset, this arrow goes before the others: they apply only when its condition is false, and their labels do not repeat that. `--no-common` draws them once per state instead. Machines with fewer than four states are always drawn that way.
@@ -188,7 +188,7 @@ These are known gaps. Each one has an issue with a description of the problem, w
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - Conditions stop at the ports of a module: a label shows the name of the port, not what drives it in the parent module.
 - [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position. In the `column` layout a label can still touch an edge.
-- [#13](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/13) An output with a condition of its own is left out, not drawn with that condition. A register that is loaded with a one-bit signal is drawn as two transitions, one for 0 and one for 1.
+- [#13](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/13) An output with a condition of its own that is long is left out. A register that is loaded with a one-bit signal is drawn as two transitions, one for 0 and one for 1.
 - [#15](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/15) A machine with more than 1024 combinations of state and condition is not drawn. The control state of a processor is such a machine.
 - [#10](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10) The oldest Yosys and Python versions that work are not known.
 
@@ -210,7 +210,7 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the TikZ, Graphviz and Mermaid output of twenty test cases with stored files. Twelve of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of twenty test cases with stored files. Thirteen of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
 
 For `--datapath` the tests check that every register and output depends on the same signals in the drawing as in the design. They do not check which value the controller chooses. The same check was run on 247 modules of the open-source projects below and on 300 random designs, with no difference.
 

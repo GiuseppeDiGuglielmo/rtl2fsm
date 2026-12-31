@@ -16,6 +16,8 @@ Keys of an entry:
   sim      None, or what the simulation test needs:
              inputs    {name: width} of the inputs the conditions read
              outputs   the outputs the script must find
+             own       the outputs that are written in the states with
+                       conditions of their own (optional)
              registers the registered outputs the script must find
                        (optional). With --transfers their next values are
                        compared with the simulation, too.
@@ -98,9 +100,12 @@ CASES = [
      "sim": {"inputs": {"go": 1, "stop": 1}, "outputs": ["busy"],
              "reset": ("rst", 0)}},
     # a state register with an initial value, which the script takes on
-    # its own, and an output that is left out (see the design)
+    # its own, and an output with a condition of its own (see the design)
     {"name": "init_state", "file": "init_state.v", "top": "init_state",
-     "sv": False, "fsm": "state_reg", "sim": None},
+     "sv": False, "fsm": "state_reg",
+     "sim": {"inputs": {"valid": 1, "last": 1, "clear": 1},
+             "outputs": ["ready_next"], "registers": ["ready"],
+             "own": ["seen"], "reset": ("rst", 0)}},
     # a controller with two instances. The simulation test needs its
     # conditions at the ports of the top module, so it is not simulated
     {"name": "two_ports", "file": "two_ports.v", "top": "two_ports",

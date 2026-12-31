@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- An output with a condition of its own is written in its states with that condition, such as `seen <= 0 if clear`, and no longer left out. The transitions keep their labels. One with a long condition is still left out and named in a message.
+
 ## 0.7.0
 
 - States are drawn as boxes of one size in place of circles of different sizes.

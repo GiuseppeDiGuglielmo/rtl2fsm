@@ -110,6 +110,12 @@ INFIX.update({"$logic_and": "&&", "$logic_or": "||", "$add": "+",
 # most rows of one machine: more cannot be read in a picture
 MAX_SPLITS = 1024
 
+# An output with conditions of its own is written in the states if it takes
+# at most this many cases to work out, and this many products to write, per
+# state. More does not fit into the box of a state.
+MAX_CASES = 64
+MAX_PRODUCTS = 4
+
 # TikZ libraries and styles of the pictures written with --styles inline
 LIBRARIES = "arrows.meta, shadows"
 STYLES = r"""\tikzset{
@@ -1201,6 +1207,12 @@ class Diagram:
         # only its values other than 0 are drawn, as for the other outputs
         self.holds = {name: any(r[3][name] == HOLD for r in rows)
                       for name in self.registered}
+        own = [case for cases in self.own.values() for case in cases]
+        for name, value, _ in own:
+            self.holds[name] = self.holds.get(name, False) or value == HOLD
+        for name, value, cubes in own:
+            if self.shown(name, value):
+                self.input_bits.update(bit for cube in cubes for bit in cube)
         names = [name for name, _ in self.targets] + list(self.registered)
 
         # Moore outputs: the same value on all transitions out of a state
@@ -1351,7 +1363,6 @@ class Diagram:
     def make_rows(self, transfers, limit):
         """The rows of the machine: (source, cube, target, {output: value}).
         Raises TooMany if there are more of them than the limit."""
-        module, machine = self.machine.module, self.machine
         self.limit = limit
         # a register whose next value cannot be worked out is loaded with
         # data (a shift, a sum): it is left out, or written as a transfer,
@@ -1362,17 +1373,7 @@ class Diagram:
             self.undecided = set()
             self.unknown = set()
             for state in range(len(self.names)):
-                mine = [t for t in machine.transitions if t[0] == state]
-                # the outputs of the machine with one value in this state
-                self.steady = {
-                    bit: mine[0][3][column]
-                    for column, bit in enumerate(machine.outputs)
-                    if mine and isinstance(bit, int) and
-                    mine[0][3][column] is not None and
-                    all(t[3][column] == mine[0][3][column] for t in mine)}
-                module.stops = {bit for bit, read in self.loops.items()
-                                if not read <= set(self.steady)}
-                self.split(mine, {}, rows)
+                self.split(self.enter(state), {}, rows)
             if not self.undecided:
                 return rows
             for name in self.undecided:
@@ -1380,6 +1381,22 @@ class Diagram:
                     self.data.add(name)    # a shift or a sum of its own bits
                 else:
                     del self.registered[name]
+
+    def enter(self, state):
+        """The transitions of a state. Sets what the evaluation has to know
+        about the state."""
+        machine = self.machine
+        mine = [t for t in machine.transitions if t[0] == state]
+        # the outputs of the machine with one value in this state
+        self.steady = {
+            bit: mine[0][3][column]
+            for column, bit in enumerate(machine.outputs)
+            if mine and isinstance(bit, int) and
+            mine[0][3][column] is not None and
+            all(t[3][column] == mine[0][3][column] for t in mine)}
+        machine.module.stops = {bit for bit, read in self.loops.items()
+                                if not read <= set(self.steady)}
+        return mine
 
     def fit(self, transfers, choose):
         """The rows of the machine, for the outputs that fit.
@@ -1390,9 +1407,13 @@ class Diagram:
         outputs were not given with --outputs, an output is left out if it
         alone makes half as many rows again as the transitions have, and
         the others are taken, the cheapest first, as long as the rows stay
-        below twice the rows of the transitions."""
+        below twice the rows of the transitions. An output that is left out
+        here is written in the states with its conditions (self.own)."""
         targets, registered = list(self.targets), dict(self.registered)
         data = set(self.data)
+        self.signals = {**dict(targets), **registered}
+        self.registers = set(registered)
+        self.own = {state: [] for state in range(len(self.names))}
         everything = [name for name, _ in targets] + list(registered)
 
         def attempt(names, limit):
@@ -1428,12 +1449,76 @@ class Diagram:
             limit = min(2 * len(alone) + 8, MAX_SPLITS)
             if attempt(kept + [name], limit) is not None:
                 kept.append(name)
-        left = [name for name in everything if name not in kept]
+        rows = attempt(kept, MAX_SPLITS)
+        left = []
+        for name in everything:
+            if name in kept:
+                continue
+            found = self.find_own(name, transfers)
+            if found is None:
+                left.append(name)
+            for state, cases in enumerate(found or []):
+                self.own[state].extend(cases)
         if left:
             warn("left out the outputs with conditions of their own, which "
                  "would split the transitions too often: %s. Draw them with "
                  "--outputs" % ", ".join(left))
-        return attempt(kept, MAX_SPLITS)
+        return rows
+
+    def find_own(self, name, transfers):
+        """The values of an output and when it has them, for each state:
+        [(name, value, cubes)]. None if that takes too many conditions or
+        cannot be worked out."""
+        possible = self.machine.module.possible
+        states = []
+        for state in range(len(self.names)):
+            cases = []
+            try:
+                self.split_own(name, self.enter(state), {}, cases)
+            except TooMany:
+                return None
+            groups = {}
+            for value, cube in cases:
+                groups.setdefault(value, []).append(cube)
+            if None in groups:
+                if transfers and name in self.registers - self.data:
+                    self.data.add(name)     # as in make_rows
+                    return self.find_own(name, transfers)
+                return None
+            blocked = [cube for source, cube in self.nomatch
+                       if source == state]
+            found = []
+            for value, cubes in groups.items():
+                off = blocked + [cube for other, more in groups.items()
+                                 if other != value for cube in more]
+                found.append((name, value, minimise(cubes, off, possible)))
+            if sum(len(cubes) for _, value, cubes in found
+                   if value != HOLD) > MAX_PRODUCTS:
+                return None
+            states.append(found)
+        return states
+
+    def split_own(self, name, mine, cube, cases):
+        """The values of one output in a state, as (value, cube). Unlike
+        "split" this does not ask which transition is taken, as long as the
+        output has the same value on all that are left."""
+        env = self.environment(mine, cube)
+        if env is None:
+            return
+        touched, read = Touched(), Touched()
+        left = self.matching(mine, env, touched)
+        if not left:
+            return
+        values = {self.output_value(name, self.taken(env, t[3]), {}, read)
+                  for t, _ in left}
+        ahead = list(read if None in values else ()) + list(touched)
+        if (len(values) > 1 or None in values) and ahead:
+            if len(cases) > MAX_CASES:
+                raise TooMany()
+            for level in (0, 1):
+                self.split_own(name, mine, {**cube, ahead[0]: level}, cases)
+            return
+        cases.append((values.pop() if len(values) == 1 else None, cube))
 
     def choose_targets(self, known, wanted):
         """Public signals that the machine controls: (name, bits)."""
@@ -1515,48 +1600,23 @@ class Diagram:
         its outputs depend on. It is split in two on one more signal as long
         as it does not decide the transition that is taken or the value of an
         output."""
-        module, machine = self.machine.module, self.machine
-        env = dict(machine.fixed)
-        env.update(self.steady)
-        if mine:
-            env.update(machine.state_env(mine[0][0]))
-        env.update(cube)
-        implied = module.implied(env)
-        if implied is None:
+        env = self.environment(mine, cube)
+        if env is None:
             return                     # these values cannot happen together
-        env.update(implied)
-        memo, touched = {}, Touched()
-        possible, sure = [], True
-        for transition in mine:
-            match = True
-            for bit, want in transition[1].items():
-                got = module.value(bit, env, self.cone, memo, touched)
-                if got is None:
-                    match = None
-                elif got != want:
-                    match = False
-                    break
-            if match is not False:
-                possible.append(transition)
-                sure = sure and match
+        touched = Touched()
+        possible = self.matching(mine, env, touched)
+        sure = all(match for _, match in possible)
         if not possible:
             if mine:
                 self.nomatch.append((mine[0][0], cube))
             return
         values = {}
         if len(possible) == 1 or not touched:
-            source, _, target, outs = possible[0]
-            env.update((bit, value or 0) for bit, value in
-                       zip(machine.outputs, outs) if isinstance(bit, int))
-            memo = {}
-            for name, bits in self.targets:
-                got = [module.value(b, env, self.cone, memo, touched)
-                       for b in bits]
-                values[name] = (None if None in got else
-                                sum(v << i for i, v in enumerate(got)))
-            for name, (bits, following) in self.registered.items():
-                work = self.transfer if name in self.data else self.next_value
-                values[name] = work(bits, following, env, touched)
+            source, _, target, outs = possible[0][0]
+            env, memo = self.taken(env, outs), {}
+            for name in [name for name, _ in self.targets] + list(
+                    self.registered):
+                values[name] = self.output_value(name, env, memo, touched)
             sure = (sure or not touched) and None not in values.values()
         if (len(possible) > 1 or not sure) and touched:
             if len(rows) > self.limit:
@@ -1577,6 +1637,50 @@ class Diagram:
         rows.append((source, cube, target,
                      {n: (HOLD if n in self.registered else 0)
                       if v is None else v for n, v in values.items()}))
+
+    def environment(self, mine, cube):
+        """The values that are known in a state under a condition, or None
+        if they cannot happen together."""
+        env = dict(self.machine.fixed)
+        env.update(self.steady)
+        if mine:
+            env.update(self.machine.state_env(mine[0][0]))
+        env.update(cube)
+        implied = self.machine.module.implied(env)
+        return None if implied is None else {**env, **implied}
+
+    def matching(self, mine, env, touched):
+        """The transitions that can be taken: [(transition, sure)]."""
+        memo, found = {}, []
+        for transition in mine:
+            match = True
+            for bit, want in transition[1].items():
+                got = self.machine.module.value(bit, env, self.cone, memo,
+                                                touched)
+                if got is None:
+                    match = None
+                elif got != want:
+                    match = False
+                    break
+            if match is not False:
+                found.append((transition, match))
+        return found
+
+    def taken(self, env, outs):
+        """The known values once a transition with these outputs is taken."""
+        return {**env, **{bit: value or 0 for bit, value in
+                          zip(self.machine.outputs, outs)
+                          if isinstance(bit, int)}}
+
+    def output_value(self, name, env, memo, touched):
+        """The value of an output, or None if it is not decided."""
+        if name in self.registers:
+            work = self.transfer if name in self.data else self.next_value
+            return work(*self.signals[name], env, touched)
+        got = [self.machine.module.value(bit, env, self.cone, memo, touched)
+               for bit in self.signals[name]]
+        return (None if None in got else
+                sum(v << i for i, v in enumerate(got)))
 
     def next_value(self, bits, following, env, touched):
         """What a register is loaded with: a number, HOLD if it keeps its
@@ -1661,7 +1765,7 @@ class Diagram:
         """True if an output with this value is written in the picture."""
         if isinstance(value, tuple):
             return True
-        if name in self.registered:
+        if name in self.registers:
             return value != HOLD and (value != 0 or self.holds[name])
         return bool(value)
 
@@ -1717,9 +1821,9 @@ class Diagram:
         if isinstance(value, tuple):
             return "%s <= %s" % (name, value[1])
         number = value if value < 10 else hex(value)
-        if name in self.registered:
+        if name in self.registers:
             return "%s <= %s" % (name, number)
-        if len(dict(self.targets)[name]) == 1:
+        if len(self.signals[name]) == 1:
             return name
         return "%s=%s" % (name, number)
 
@@ -1729,10 +1833,21 @@ class Diagram:
         return self.names[state], ", ".join(outputs)
 
     def state_lines(self, state):
-        """The outputs of a state in lines that fit into its circle."""
+        """The outputs of a state in lines that fit into its box."""
         outputs = [self.output_text(name, value) for name, value in
                    self.moore[state].items() if self.shown(name, value)]
-        return pack(outputs, 16)
+        return pack(outputs, 16) + self.own_lines(state)
+
+    def own_lines(self, state):
+        """The outputs with conditions of their own, in a state."""
+        lines = []
+        for name, value, cubes in self.own[state]:
+            if self.shown(name, value):
+                text = self.output_text(name, value)
+                if {} not in cubes:
+                    text += " if " + self.condition(cubes)
+                lines.extend(text.split("\n"))
+        return lines
 
     def order(self):
         """States in breadth-first order from the reset state."""
@@ -1912,7 +2027,7 @@ class Shape:
                 diagram.state_lines(state)
             self.width = max([self.width, 0.2 * len(name) + 0.4] +
                              [0.14 * len(line) + 0.4 for line in lines])
-            self.height = max(self.height, 0.5 + 0.32 * len(lines))
+            self.height = max(self.height, 0.43 + 0.39 * len(lines))
 
     def reach(self, angle):
         """Distance from the centre to the border in a direction."""
@@ -2228,9 +2343,10 @@ def write_dot(diagram, source_name):
             "\tedge [fontname=\"Helvetica\", fontsize=10];"]
     for state in order:
         name, moore = diagram.state_label(state)
-        label = dot_text(name) if not moore else (
-            dot_text(name)[:-1] + "\\n" + dot_text(moore)[1:])
-        out.append("\t%s [label=%s];" % (nodes[state], label))
+        lines = [name] + [moore] * bool(moore) + diagram.own_lines(state)
+        out.append("\t%s [label=\"%s\"];" % (
+            nodes[state], "\\n".join(dot_text(line)[1:-1]
+                                     for line in lines)))
     if machine.reset is not None:
         out.append("\treset_ [shape=point, style=invis];")
         out.append("\treset_ -> %s%s;" % (
@@ -2274,8 +2390,9 @@ def write_mermaid(diagram, source_name):
     out.append("stateDiagram-v2")
     for state in order:
         name, moore = diagram.state_label(state)
+        texts = [name, moore] + diagram.own_lines(state)
         out.append("\t%s : %s" % (nodes[state], mermaid_text(
-            name + (" / " + moore if moore else ""))))
+            " / ".join(text for text in texts if text))))
     if machine.reset is not None:
         out.append("\t[*] --> %s%s" % (
             nodes[machine.reset], " : " + mermaid_text(machine.reset_label)
@@ -2520,6 +2637,8 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
 
     inputs = sorted({plain(module.literal(b)[0]) for b in diagram.input_bits})
     outputs = [name for name, _ in diagram.targets] + list(diagram.registered)
+    outputs += sorted({name for cases in diagram.own.values()
+                       for name, _, _ in cases})
     out = header(diagram, source_name, "%")
     if inputs:
         out.append("% Inputs: " + ", ".join(inputs) + ".")
