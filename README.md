@@ -131,8 +131,9 @@ python3 rtl2fsm.py [options] file.v ...
 | `--datapath` | Writes the [datapath](#datapath) for netlistsvg instead of the state machine. The options for pictures have no effect on it. |
 | `--self-loops` | Also draws the transitions that stay in a state and set no output. |
 | `--no-common` | Draws a transition that every state has once per state, not once as an arrow from "any state". |
-| `--format NAME` | `tikz` (default), `dot` for a Graphviz file, or `mermaid` for a Mermaid state diagram. The three options below are for `tikz` only. |
+| `--format NAME` | `tikz` (default), `dot` for a Graphviz file, or `mermaid` for a Mermaid state diagram. The four options below are for `tikz` only. |
 | `--layout NAME` | `grid` (default), `circle`, `row`, `column` or `dot`. `grid` places the states so that the edges are short and cross little, and draws every edge as a straight line or one arc. `dot` leaves the placement to Graphviz. |
+| `--place STATE=X,Y ...` | Puts these states at these places, in centimetres to the right and up, and the others around them. For the `grid` layout. See [below](#states-at-chosen-places). |
 | `--styles NAME` | `inline` (default): the output defines the three styles it uses and needs only TikZ. `package`: the output uses the styles of the [register-transfer-level](https://github.com/lukasrumpel/register-transfer-level) LaTeX package. |
 | `--json FILE` | Reads a netlist that Yosys already wrote and does not run Yosys. |
 | `--yosys PATH` | Yosys executable, if it is not on the `PATH`. |
@@ -155,6 +156,16 @@ Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzse
 - **Long labels** that do not fit are replaced by a number such as `(1)`, on an edge or in a state, and the full texts are listed below the picture.
 
 The `grid`, `circle`, `row` and `column` layouts write edges such as `(idle) edge node {start} (run)` that are easy to change by hand. The `dot` layout writes fixed coordinates for the states and the curves.
+
+## States at chosen places
+
+`--place` puts the states you name exactly where you say, and the script places the others around them. For the UART receiver above with `IDLE` at the top left and the error state at the bottom:
+
+```
+python3 rtl2fsm.py tests/designs/uart.v --place IDLE=0,0 ERR=0,-9 --standalone -o uart.tex
+```
+
+The numbers are the coordinates of the TikZ picture, so you can start from the ones in an earlier output. A state you named does not move when the labels need more room; only the others do. If several machines are drawn, each one that has a state of that name uses the place. The script says when two places are so close that the states overlap. Verilog files go before the option.
 
 ## Machines in submodules
 
@@ -188,7 +199,7 @@ These are known gaps. Each one has an issue with a description of the problem, w
 - [#11](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/11) The datapath is not drawn as TikZ. `--datapath` needs netlistsvg, which writes an SVG file.
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - Conditions stop at the ports of a module: a label shows the name of the port, not what drives it in the parent module.
-- [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position. In the `column` layout a label can still touch an edge.
+- In the `column` layout a label can still touch an edge.
 - [#10](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10) The oldest Yosys and Python versions that work are not known.
 
 ## Contributing

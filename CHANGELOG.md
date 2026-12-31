@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- `--place IDLE=0,0 ERR=0,-9` puts these states at these places, in centimetres, and the others around them.
+
 ## 0.9.0
 
 - A machine that depends on too many signals, such as `cpu_state` of PicoRV32, is drawn with conditions that stop at the inputs of the state machine. Before, it was not drawn.
