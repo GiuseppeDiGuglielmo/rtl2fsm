@@ -98,7 +98,9 @@ def design(seed):
             if rng.random() < 0.4:
                 lines.append("%sm%d = 1;" % (indent, k))
         for k, size in enumerate(registers):
-            if rng.random() < 0.4:
+            if size == 1 and rng.random() < 0.3:
+                lines.append("%sr%d <= %s;" % (indent, k, rng.choice(bits)))
+            elif rng.random() < 0.4:
                 lines.append("%sr%d <= %d'd%d;" % (
                     indent, k, size, rng.randint(0, (1 << size) - 1)))
         return lines

@@ -3,15 +3,13 @@
 digraph handshake_state {
 	node [shape=ellipse, style=filled, fillcolor="#ebf5eb", fontname="Helvetica"];
 	edge [fontname="Helvetica", fontsize=10];
-	idle [label="IDLE"];
-	busy [label="BUSY\nbusy"];
+	idle [label="IDLE\nfail <= 0 if clr"];
+	busy [label="BUSY\nbusy\nfail <= 1 if !ok & clr"];
 	done [label="DONE"];
 	reset_ [shape=point, style=invis];
 	reset_ -> idle [label="rst"];
-	idle -> idle [label="!req & clr / fail <= 0"];
-	idle -> busy [label="req & !clr / code <= 1"];
-	idle -> busy [label="req & clr / fail <= 0, code <= 1"];
-	busy -> idle [label="!ok & clr / fail <= 1, code <= 3"];
+	idle -> busy [label="req / code <= 1"];
+	busy -> idle [label="!ok & clr / code <= 3"];
 	busy -> done [label="ok / ack <= 1, code <= 2"];
 	done -> idle;
 }

@@ -3,13 +3,14 @@
 digraph init_state_state_reg {
 	node [shape=ellipse, style=filled, fillcolor="#ebf5eb", fontname="Helvetica"];
 	edge [fontname="Helvetica", fontsize=10];
-	stateidle [label="STATE_IDLE\nready_next, ready <= 1\nseen <= 0 if clear"];
-	statebody [label="STATE_BODY\nready_next, ready <= 1\nseen <= 0 if clear"];
-	statedone [label="STATE_DONE\nseen <= 1 if !clear\nseen <= 0 if clear"];
+	stateidle [label="STATE_IDLE\nready_next, ready <= 1"];
+	statebody [label="STATE_BODY\nready_next, ready <= 1"];
+	statedone [label="STATE_DONE\nseen <= 1 if !clear"];
 	reset_ [shape=point, style=invis];
 	reset_ -> stateidle [label="rst"];
 	stateidle -> statebody [label="valid & !last"];
 	stateidle -> statedone [label="valid & last"];
 	statebody -> statedone [label="valid & last"];
 	statedone -> stateidle;
+	any_ [label="any state\nseen <= 0 if clear", shape=plaintext, style=""];
 }

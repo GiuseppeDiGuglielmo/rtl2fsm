@@ -112,9 +112,13 @@ MAX_SPLITS = 1024
 
 # An output with conditions of its own is written in the states if it takes
 # at most this many cases to work out, and this many products to write, per
-# state. More does not fit into the box of a state.
+# state. More is hard to read.
 MAX_CASES = 64
-MAX_PRODUCTS = 4
+MAX_PRODUCTS = 8
+# Up to this many such lines of up to this length are in the box of a state;
+# more are listed below the picture.
+BOX_LINES = 2
+BOX_WIDTH = 26
 
 # TikZ libraries and styles of the pictures written with --styles inline
 LIBRARIES = "arrows.meta, shadows"
@@ -1026,12 +1030,12 @@ class Machine:
 # Outputs and labels
 # --------------------------------------------------------------------------
 
-def pack(items, width):
+def pack(items, width, comma=", "):
     """The items joined with commas into lines of about the given width."""
     lines = []
     for item in items:
         if lines and len(lines[-1]) + len(item) + 2 <= width:
-            lines[-1] += ", " + item
+            lines[-1] += comma + item
         else:
             lines.append(item)
     return lines
@@ -1168,6 +1172,10 @@ def without(cube, taken, possible):
 class Diagram:
     """States, labels and edges of one machine, ready to be drawn."""
 
+    # an output that alone makes this many times the rows of the transitions
+    # is written in the states
+    share = 1.5
+
     def __init__(self, machine, wanted=None, self_loops=False,
                  transfers=False, otherwise=False, common=True):
         module = machine.module
@@ -1188,6 +1196,7 @@ class Diagram:
                     warn("no usable signal named '%s'" % short)
         self.input_bits = set()
         self.unknown = set()
+        self.use_common = common
 
         # an input of the machine that depends on its own outputs cannot be
         # traced back any further, unless these outputs depend only on the
@@ -1213,6 +1222,12 @@ class Diagram:
         for name, value, cubes in own:
             if self.shown(name, value):
                 self.input_bits.update(bit for cube in cubes for bit in cube)
+        # what every state has with the same condition is written once
+        self.everywhere = []
+        texts = [self.own_texts(state) for state in range(len(self.names))]
+        if len(texts) > 2:
+            self.everywhere = [text for text in texts[0] if all(
+                text in others for others in texts)]
         names = [name for name, _ in self.targets] + list(self.registered)
 
         # Moore outputs: the same value on all transitions out of a state
@@ -1404,11 +1419,12 @@ class Diagram:
         An output with conditions of its own, such as a flag that is
         cleared by an input in every state, splits every transition in two.
         A few of them make more rows than a picture can show. If the
-        outputs were not given with --outputs, an output is left out if it
+        outputs were not given with --outputs, an output is taken out if it
         alone makes half as many rows again as the transitions have, and
         the others are taken, the cheapest first, as long as the rows stay
-        below twice the rows of the transitions. An output that is left out
-        here is written in the states with its conditions (self.own)."""
+        below twice the rows of the transitions. Then an output is taken
+        out if it splits a transition to another state. What is taken out
+        is written in the states with its conditions (self.own)."""
         targets, registered = list(self.targets), dict(self.registered)
         data = set(self.data)
         self.signals = {**dict(targets), **registered}
@@ -1436,26 +1452,40 @@ class Diagram:
         alone = attempt([], MAX_SPLITS)
         if alone is None:
             raise Skip("its transitions depend on too many signals")
+        kept = everything
         rows = attempt(everything, len(alone))
-        if rows is not None:
-            return rows
-        cost = {}
+        if rows is None:
+            cost, kept = {}, []
+            for name in everything:
+                rows = attempt([name], int(len(alone) * self.share))
+                if rows is not None:
+                    cost[name] = len(rows)
+            for name in sorted(cost, key=lambda n: (
+                    cost[n], everything.index(n))):
+                limit = min(2 * len(alone) + 8, MAX_SPLITS)
+                if attempt(kept + [name], limit) is not None:
+                    kept.append(name)
+            rows = attempt(kept, MAX_SPLITS)
+        # a register that is loaded with data is in none of the rows
+        drawn = {name for name, _ in self.targets} | set(self.registered)
+        skip = set(kept) - drawn
+        kept = [name for name in kept if name in drawn]
+        splitting = self.find_splitting(rows, kept)
+        if splitting:
+            kept = [name for name in kept if name not in splitting]
+            rows = attempt(kept, MAX_SPLITS)
+        loaded = [self.after_reset(following)
+                  for _, following in registered.values()]
+        left, back = [], []
         for name in everything:
-            rows = attempt([name], len(alone) * 3 // 2)
-            if rows is not None:
-                cost[name] = len(rows)
-        kept = []
-        for name in sorted(cost, key=lambda n: (cost[n], everything.index(n))):
-            limit = min(2 * len(alone) + 8, MAX_SPLITS)
-            if attempt(kept + [name], limit) is not None:
-                kept.append(name)
-        rows = attempt(kept, MAX_SPLITS)
-        left = []
-        for name in everything:
-            if name in kept:
-                continue
+            if name in kept or name in skip or (
+                    name in dict(targets) and
+                    list(dict(targets)[name]) in loaded):
+                continue         # the register that it is loaded into says it
             found = self.find_own(name, transfers)
-            if found is None:
+            if found is None and name in splitting:
+                back.append(name)
+            elif found is None:
                 left.append(name)
             for state, cases in enumerate(found or []):
                 self.own[state].extend(cases)
@@ -1463,7 +1493,35 @@ class Diagram:
             warn("left out the outputs with conditions of their own, which "
                  "would split the transitions too often: %s. Draw them with "
                  "--outputs" % ", ".join(left))
+        if back:
+            rows = attempt(kept + back, MAX_SPLITS)
         return rows
+
+    def find_splitting(self, rows, names):
+        """The outputs that are not the same each time a transition to
+        another state is taken, or on an arrow from "any state"."""
+        possible = self.machine.module.possible
+        self.rows = rows
+        found = set()
+        for _, _, cubes in self.find_common([]) if self.use_common else []:
+            for cube in cubes:
+                hits = [row for row in rows if meet(cube, row[1], possible)]
+                for name in names:
+                    steady = all(len({r[3][name] for r in rows
+                                      if r[0] == state}) <= 1
+                                 for state in range(len(self.names)))
+                    if not steady and len({r[3][name] for r in hits}) > 1:
+                        found.add(name)
+                rows = [(row[0], part) + row[2:] for row in rows
+                        for part in without(row[1], cube, possible)]
+        seen = {}
+        for source, _, target, values in rows:
+            if source != target or self.share <= 1:
+                for name in names:
+                    seen.setdefault((name, source, target), set()).add(
+                        values[name])
+        return found | {key[0] for key, values in seen.items()
+                        if len(values) > 1}
 
     def find_own(self, name, transfers):
         """The values of an output and when it has them, for each state:
@@ -1675,8 +1733,15 @@ class Diagram:
     def output_value(self, name, env, memo, touched):
         """The value of an output, or None if it is not decided."""
         if name in self.registers:
-            work = self.transfer if name in self.data else self.next_value
-            return work(*self.signals[name], env, touched)
+            if name in self.data:
+                return self.transfer(*self.signals[name], env, touched)
+            met = Touched()
+            value = self.next_value(*self.signals[name], env, met)
+            if value is None:
+                value = self.copied(*self.signals[name], env)
+            if value is None:
+                touched.update(met)
+            return value
         got = [self.machine.module.value(bit, env, self.cone, memo, touched)
                for bit in self.signals[name]]
         return (None if None in got else
@@ -1714,6 +1779,38 @@ class Diagram:
                 return None
             return sum(v << i for i, v in enumerate(now))
         return None
+
+    def after_reset(self, following):
+        """The next value of a register behind the multiplexers that a
+        synchronous reset or enable decides."""
+        module, fixed = self.machine.module, self.machine.fixed
+        word = list(following)
+        while True:
+            drivers = [module.driver.get(bit) for bit in word]
+            if not all(drivers) or len({d[0] for d in drivers}) != 1:
+                return word
+            cell = module.cells[drivers[0][0]]
+            conn = cell["connections"]
+            if (cell["type"] != "$mux" or list(conn["Y"]) != word or
+                    conn["S"][0] not in fixed):
+                return word
+            word = list(conn["B" if fixed[conn["S"][0]] else "A"])
+
+    def copied(self, bits, following, env):
+        """("=", name) if a register of one bit is loaded with an input of
+        the module or with another register, else None."""
+        module = self.machine.module
+        if len(bits) != 1:
+            return None
+        source = self.source(list(following), env, {}, Touched(), 0)
+        if (not source or source[0] not in module.public or
+                source == list(bits) or
+                source[0] in self.machine.state_bits):
+            return None
+        driver = module.driver.get(source[0])
+        if driver and module.cells[driver[0]]["type"] not in FLIPFLOPS:
+            return None
+        return ("=", plain(module.literal(source[0])[0]))
 
     def transfer(self, bits, following, env, touched):
         """What a register is loaded with, for a register that is loaded with
@@ -1832,22 +1929,36 @@ class Diagram:
                    self.moore[state].items() if self.shown(name, value)]
         return self.names[state], ", ".join(outputs)
 
-    def state_lines(self, state):
-        """The outputs of a state in lines that fit into its box."""
+    def state_lines(self, state, mark="(00)"):
+        """The outputs of a state in lines that fit into its box. The mark
+        stands for lines that are listed below the picture."""
         outputs = [self.output_text(name, value) for name, value in
                    self.moore[state].items() if self.shown(name, value)]
-        return pack(outputs, 16) + self.own_lines(state)
+        return pack(outputs, 16) + (
+            [mark] if self.has_list(state) else self.own_lines(state))
+
+    def has_list(self, state):
+        """True if the lines of own_lines do not fit into the box."""
+        lines = self.own_lines(state)
+        return len(lines) > BOX_LINES or any(
+            len(line) > BOX_WIDTH for line in lines)
 
     def own_lines(self, state):
+        return [line for text in self.own_texts(state)
+                for line in text.split("\n")]
+
+    def own_texts(self, state):
         """The outputs with conditions of their own, in a state."""
-        lines = []
+        texts = []
         for name, value, cubes in self.own[state]:
             if self.shown(name, value):
                 text = self.output_text(name, value)
                 if {} not in cubes:
-                    text += " if " + self.condition(cubes)
-                lines.extend(text.split("\n"))
-        return lines
+                    terms = sorted(self.cube_text(cube) for cube in cubes)
+                    terms = [term + " |" for term in terms[:-1]] + terms[-1:]
+                    text += " if " + "\n".join(pack(terms, 70, " "))
+                texts.append(text)
+        return [text for text in texts if text not in self.everywhere]
 
     def order(self):
         """States in breadth-first order from the reset state."""
@@ -2359,9 +2470,12 @@ def write_dot(diagram, source_name):
             out.append("\t%s -> %s%s;" % (
                 nodes[edge[0]], nodes[edge[1]],
                 ' [label="%s"]' % label if label else ""))
-    if diagram.anywhere:
-        out.append("\tany_ [label=\"any state\", shape=plaintext, "
-                   "style=\"\"];")
+    if diagram.anywhere or diagram.everywhere:
+        out.append("\tany_ [label=\"%s\", shape=plaintext, "
+                   "style=\"\"];" % "\\n".join(
+                       dot_text(line)[1:-1] for text in
+                       ["any state"] + diagram.everywhere
+                       for line in text.split("\n")))
     for target, lines in sorted(diagram.anywhere.items()):
         out.append("\tany_ -> %s [label=\"%s\"];" % (
             nodes[target], "\\n".join(dot_text(line)[1:-1]
@@ -2390,7 +2504,8 @@ def write_mermaid(diagram, source_name):
     out.append("stateDiagram-v2")
     for state in order:
         name, moore = diagram.state_label(state)
-        texts = [name, moore] + diagram.own_lines(state)
+        texts = [name, moore] + [text.replace("\n", " ")
+                                 for text in diagram.own_texts(state)]
         out.append("\t%s : %s" % (nodes[state], mermaid_text(
             " / ".join(text for text in texts if text))))
     if machine.reset is not None:
@@ -2403,8 +2518,10 @@ def write_mermaid(diagram, source_name):
             label = mermaid_text(" ".join(parts))
             out.append("\t%s --> %s%s" % (nodes[edge[0]], nodes[edge[1]],
                                           " : " + label if label else ""))
-    if diagram.anywhere:
-        out.append("\tany_ : any state")
+    if diagram.anywhere or diagram.everywhere:
+        out.append("\tany_ : " + mermaid_text(" / ".join(
+            text.replace("\n", " ")
+            for text in ["any state"] + diagram.everywhere)))
     for target, lines in sorted(diagram.anywhere.items()):
         out.append("\tany_ --> %s : %s" % (
             nodes[target], mermaid_text(" ".join(lines))))
@@ -2495,6 +2612,13 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
         for target, lines in diagram.anywhere.items()}}, []
     if numbered:
         texts, listed = number_labels(texts)
+    marks = {}
+    for state in order:
+        if diagram.has_list(state):
+            lines = diagram.own_lines(state)
+            if lines not in listed:
+                listed.append(lines)
+            marks[state] = "(%d)" % (listed.index(lines) + 1)
 
     routes = places = None
     if layout == "auto":
@@ -2664,7 +2788,7 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
                 style += ", rtl_init_from=" + side
         text = r"\\".join([tex(name)] + [
             r"\scriptsize " + tex(line)
-            for line in diagram.state_lines(state)])
+            for line in diagram.state_lines(state, marks.get(state))])
         x, y = positions[state]
         out.append("\t\\node[%s] (%s) at (%s,%s) {%s};" % (
             style, nodes[state], coordinate(x), coordinate(y), text))
@@ -2737,8 +2861,12 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
                 nodes[source], "[%s]" % options if options else "", label,
                 nodes[target]))
         out[-1] += ";"
-    if listed:
+    if listed or diagram.everywhere:
         lines = []
+        for text in diagram.everywhere:
+            first, *more = text.split("\n")
+            lines.append("any state: " + tex(first))
+            lines += [r"\quad " + tex(line) for line in more]
         for index, texts in enumerate(listed):
             lines += [("(%d) " % (index + 1) if first else r"\quad ") +
                       tex(line) for first, line in

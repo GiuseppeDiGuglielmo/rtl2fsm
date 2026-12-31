@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- An output with a condition of its own is written in its states with that condition, such as `seen <= 0 if clear`, and no longer left out. The transitions keep their labels. One with a long condition is still left out and named in a message.
+- An output with a condition of its own is written in its states with that condition, such as `seen <= 0 if clear`, and no longer left out. The transitions keep their labels. What every state has is written once, after "any state", and long conditions are numbered and listed below the picture. One with a very long condition is still left out and named in a message.
+- The same is done for an output that would split a transition in two, such as `ack if valid & !full`.
+- A register of one bit that copies a signal is written as `mode <= dir`, not as two transitions with `mode <= 0` and `mode <= 1`.
 
 ## 0.7.0
 

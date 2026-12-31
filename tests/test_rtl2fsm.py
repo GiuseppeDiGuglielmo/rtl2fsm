@@ -263,9 +263,9 @@ class Pictures(unittest.TestCase):
         diagram = rtl2fsm.Diagram(machine)
         self.assertEqual({name: diagram.own_lines(state)
                           for state, name in enumerate(diagram.names)}, {
-            "STATE_IDLE": ["seen <= 0 if clear"],
-            "STATE_BODY": ["seen <= 0 if clear"],
-            "STATE_DONE": ["seen <= 1 if !clear", "seen <= 0 if clear"]})
+            "STATE_IDLE": [], "STATE_BODY": [],
+            "STATE_DONE": ["seen <= 1 if !clear"]})
+        self.assertEqual(diagram.everywhere, ["seen <= 0 if clear"])
         labels = sum(diagram.edges.values(), [])
         self.assertFalse([text for text in labels if "clear" in text])
         # a line of the text takes 11pt, and the first needs its own height
@@ -289,6 +289,23 @@ class Pictures(unittest.TestCase):
         self.assertEqual(sum(diagram.own.values(), []), [])
         self.assertIn("left out", warn.call_args[0][0])
         self.assertIn("seen", warn.call_args[0][0])
+
+    def test_split_transitions(self):
+        """An output that would split a transition is in the state, a copy is
+        written as a copy, and what every state has is written once."""
+        case = [c for c in cases.CASES if c["name"] == "writer"][0]
+        code, out, err = run("--json", cases.netlist(case), "--format", "dot")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("ack if valid & !full\\n"
+                      "error <= 1 if valid & full & !clear", out)
+        self.assertIn("any state\\nerror <= 0 if clear", out)
+        self.assertEqual(out.count("error <= 0"), 1)
+        self.assertIn('idle -> wait [label="start / mode <= dir"]', out)
+        self.assertIn('wait -> done [label="!start"]', out)
+        code, out, err = run("--json", cases.netlist(case), "--format", "dot",
+                             "--outputs", "ack")
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("/ ack", out)
 
     def test_part_of_a_cube(self):
         def possible(cube):
@@ -685,18 +702,22 @@ def simulate(test, case, design):
     diagram = rtl2fsm.Diagram(machine, None, True, transfers)
     # the rows of the diagram before they are merged into edges
     rows = diagram.rows
+
+    class Apart(rtl2fsm.Diagram):
+        """Every output that splits a transition is written in the states."""
+        share = 1
     # the same machine with "else" labels, and without the loops that the
     # pictures leave out
     variants = [diagram,
                 rtl2fsm.Diagram(machine, None, True, transfers, True),
                 rtl2fsm.Diagram(machine, None, False, transfers, True),
-                rtl2fsm.Diagram(machine, None, True, transfers, common=False)]
+                rtl2fsm.Diagram(machine, None, True, transfers, common=False),
+                Apart(machine, None, True, transfers)]
     names = [name for name, _ in diagram.targets]
     test.assertEqual(set(names), set(sim["outputs"]))
     registers = list(diagram.registered)
     test.assertEqual(set(registers), set(sim.get("registers", [])))
     # the outputs with conditions of their own are simulated with the others
-    drawn_once = names + registers
     own = {name for cases_ in diagram.own.values() for name, _, _ in cases_}
     test.assertEqual(own, set(sim.get("own", [])))
     names = names + sorted(own - diagram.registers)
@@ -737,14 +758,36 @@ def simulate(test, case, design):
         return source, cube, target, {
             **values, **own_values(diagram, state, lambda bit: leaf(bit, env))}
 
+    def written(variant, env, outputs):
+        """The outputs that a picture writes; a copy of a signal is the same
+        as the value that the signal has."""
+        found = {name: env[value[1]] if isinstance(value, tuple) and
+                 value[1] in env else value
+                 for name, value in dict(outputs).items()}
+        return {name: value for name, value in found.items()
+                if variant.shown(name, value)}
+
     def check_arcs(state, vector, row):
         """The arc that the labels of the picture choose for an input has
         the target and the outputs of the row."""
         env = {n: x for (n, _), x in zip(widths, vector)}
         for variant in variants:
             where = (diagram.names[state], env)
-            full = {name: row[3][name] for name in drawn_once
-                    if variant.shown(name, row[3][name])}
+            own = own_values(variant, state, lambda bit: leaf(bit, env))
+            test.assertEqual(
+                written(variant, env, {n: v for n, v in own.items()
+                                       if n in row[3]}),
+                written(variant, env, {n: row[3][n] for n in own
+                                       if n in row[3]}), where)
+            drawn_once = [name for name in names + registers
+                          if name in variant.rows[0][3]]
+            # the others are in the states, or are the next value of a
+            # register that is drawn
+            for name in set(registers) - set(drawn_once):
+                test.assertIn(name, {own[0] for own in variant.own[state]})
+            full = written(variant, env,
+                           {name: row[3][name] for name in drawn_once})
+            moore = dict(variant.moore[state])
             # the arrows from "any state" go before the others
             first = [arc for arc in variant.common if any(
                 all(leaf(b, env) == v for b, v in cube.items())
@@ -752,10 +795,8 @@ def simulate(test, case, design):
             if first:
                 target, outputs, _ = first[0]
                 test.assertEqual((len(first), target), (1, row[2]), where)
-                drawn = {name: value for name, value in
-                         variant.moore[state].items()
-                         if variant.shown(name, value)}
-                test.assertEqual({**drawn, **dict(outputs)}, full, where)
+                test.assertEqual(written(
+                    variant, env, {**moore, **dict(outputs)}), full, where)
                 continue
             mine = [arc for arc in variant.arcs if arc[0] == state]
             match = [arc for arc in mine if arc[3] is not None and any(
@@ -764,11 +805,10 @@ def simulate(test, case, design):
             if not match:
                 match = [arc for arc in mine if arc[3] is None]
             test.assertEqual(len(match), 1, where)
-            mealy = tuple(
-                (name, row[3][name]) for name in drawn_once
-                if name not in variant.moore[state] and
-                variant.shown(name, row[3][name]))
-            test.assertEqual(tuple(match[0][1:3]), (row[2], mealy), where)
+            test.assertEqual(match[0][1], row[2], where)
+            test.assertFalse(set(moore) & set(dict(match[0][2])), where)
+            test.assertEqual(written(
+                variant, env, {**moore, **dict(match[0][2])}), full, where)
 
     def expected(name, loaded):
         """Verilog text for the value that a register must have after the

@@ -29,11 +29,11 @@
 \begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
 	fsm_state/.append style={minimum width=1.5cm, minimum height=0.82cm}]
 	\node[fsm_state] (b0) at (0,0) {B0};
-	\node[fsm_state] (b1) at (3.4,0) {B1};
+	\node[fsm_state] (b1) at (3.4,0) {B1\\\scriptsize z if x};
 	\node[fsm_state] (b2) at (6.8,0) {B2\\\scriptsize q};
 	\draw[fsm_init] ([xshift=-0.6cm]b0.west) node[anchor=east] {rst} -- (b0.west);
 	\path[fsm_transition]
 	(b0) edge node {b} (b1)
-	(b1) edge node {!x\\x / z} (b2)
+	(b1) edge (b2)
 	(b2) edge[bend left=40] node {!b} (b0);
 \end{tikzpicture}

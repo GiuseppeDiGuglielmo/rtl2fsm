@@ -52,7 +52,8 @@ CASES = [
              "reset": ("rst_n", 1)}},
     {"name": "two", "file": "two.v", "top": "two", "sv": False,
      "fsm": "sb",
-     "sim": {"inputs": {"a": 1, "b": 1, "x": 1}, "outputs": ["q", "z"],
+     "sim": {"inputs": {"a": 1, "b": 1, "x": 1}, "outputs": ["q"],
+             "own": ["z"],
              "reset": ("rst", 0)}},
     {"name": "light", "file": "light.sv", "top": "light", "sv": True,
      "fsm": "s",
@@ -61,7 +62,8 @@ CASES = [
     {"name": "handshake", "file": "handshake.v", "top": "handshake",
      "sv": False, "fsm": "state",
      "sim": {"inputs": {"req": 1, "ok": 1, "clr": 1}, "outputs": ["busy"],
-             "registers": ["ack", "fail", "code"], "reset": ("rst", 0)}},
+             "registers": ["ack", "code"], "own": ["fail"],
+             "reset": ("rst", 0)}},
     # comparisons of one word with several constants, which are not
     # independent conditions
     {"name": "dispatch", "file": "dispatch.v", "top": "dispatch",
@@ -117,6 +119,12 @@ CASES = [
      "fsm": "state",
      "sim": {"inputs": {"stop": 1, "fault": 1, "go": 1, "ready": 1, "ack": 1},
              "reset": ("rst", 0), "outputs": ["drive", "alarm", "brake"]}},
+    {"name": "writer", "file": "writer.v", "top": "writer", "sv": False,
+     "fsm": "state",
+     "sim": {"inputs": {"start": 1, "valid": 1, "full": 1, "clear": 1,
+                        "dir": 1},
+             "reset": ("rst", 0), "outputs": [], "registers": ["mode"],
+             "own": ["ack", "error"]}},
     # the conditions of these two read signals inside the module, so they
     # are not simulated; only their pictures are compared
     {"name": "gcd", "file": "gcd.v", "top": "gcd", "sv": False,
