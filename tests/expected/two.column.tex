@@ -1,7 +1,7 @@
 % The pictures need \usepackage{tikz} and the lines below, once per document.
 \usetikzlibrary{arrows.meta, shadows}
 \tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -12,10 +12,11 @@
 % 'sb' of module 'two'.
 % Inputs: b, x.
 % Outputs: q, z; outputs that are not listed are 0.
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=1.5cm, minimum height=0.82cm}]
 	\node[fsm_state] (b0) at (0,0) {B0};
 	\node[fsm_state] (b1) at (0,-2.8) {B1};
-	\node[fsm_state] (b2) at (0,-5.6) {B2\\q};
+	\node[fsm_state] (b2) at (0,-5.6) {B2\\\scriptsize q};
 	\draw[fsm_init] ([yshift=0.6cm]b0.north) node[anchor=south] {rst} -- (b0.north);
 	\path[fsm_transition]
 	(b0) edge node {b} (b1)

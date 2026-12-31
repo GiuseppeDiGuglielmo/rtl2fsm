@@ -1,7 +1,7 @@
 % The pictures need \usepackage{tikz} and the lines below, once per document.
 \usetikzlibrary{arrows.meta, shadows}
 \tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -12,8 +12,9 @@
 % 'state' of module 'ctrl'.
 % Inputs: eq, start.
 % Outputs: en, sel; outputs that are not listed are 0.
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
-	\node[fsm_state] (idle) at (0,0) {IDLE\\en};
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=1.5cm, minimum height=0.82cm}]
+	\node[fsm_state] (idle) at (0,0) {IDLE\\\scriptsize en};
 	\node[fsm_state] (run) at (3.4,0) {RUN};
 	\node[fsm_state] (done) at (6.8,0) {DONE};
 	\draw[fsm_init] ([xshift=-0.6cm]idle.west) node[anchor=east] {rst} -- (idle.west);

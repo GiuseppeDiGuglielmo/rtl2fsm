@@ -33,7 +33,7 @@ EXPECTED = os.path.join(HERE, "expected")
 
 # layouts with an expected picture. "dot" is left out: its coordinates
 # depend on the Graphviz version.
-LAYOUTS = ["circle", "row", "column"]
+LAYOUTS = ["grid", "circle", "row", "column"]
 
 # the other output formats, and the file ending of their expected output
 FORMATS = {"dot": "dot", "mermaid": "mmd"}

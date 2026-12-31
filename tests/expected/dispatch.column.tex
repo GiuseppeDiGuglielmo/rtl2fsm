@@ -1,7 +1,7 @@
 % The pictures need \usepackage{tikz} and the lines below, once per document.
 \usetikzlibrary{arrows.meta, shadows}
 \tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -12,22 +12,27 @@
 % 'state' of module 'dispatch'.
 % Inputs: cmd == 0, cmd == 1, cmd == 2, cmd == 3, go, level < 3, level == 0, level == 7, level >= 3.
 % Outputs: busy, alarm; outputs that are not listed are 0.
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=1.5cm, minimum height=0.82cm}]
 	\node[fsm_state] (idle) at (0,0) {IDLE};
-	\node[fsm_state] (load) at (0,-2.8) {LOAD\\busy};
-	\node[fsm_state] (run) at (0,-5.6) {RUN\\busy};
-	\node[fsm_state] (stop) at (0,-8.4) {STOP\\busy};
-	\node[fsm_state] (wait) at (0,-11.2) {WAIT\\busy};
+	\node[fsm_state] (load) at (0,-5.6) {LOAD\\\scriptsize busy};
+	\node[fsm_state] (run) at (0,-11.2) {RUN\\\scriptsize busy};
+	\node[fsm_state] (stop) at (0,-16.8) {STOP\\\scriptsize busy};
+	\node[fsm_state] (wait) at (0,-22.4) {WAIT\\\scriptsize busy};
 	\draw[fsm_init] ([yshift=0.6cm]idle.north) node[anchor=south] {rst} -- (idle.north);
 	\path[fsm_transition]
-	(idle) edge node {cmd == 1} (load)
-	(idle) edge[bend left=15] node[pos=0.38] {cmd == 2} (run)
+	(idle) edge node[pos=0.38] {cmd == 1} (load)
+	(idle) edge[bend left=15] node {cmd == 2} (run)
 	(idle) edge[bend left=15] node {go \& cmd == 3} (stop)
 	(load) edge (run)
-	(run) edge[bend left=15] node[pos=0.38] {level == 0} (idle)
-	(run) edge node {level == 7 / alarm} (stop)
-	(run) edge[bend left=15] node[pos=0.38] {level \textgreater{}= 3 \& level != 7} (wait)
+	(run) edge[bend left=15] node {level == 0} (idle)
+	(run) edge node {(2)} (stop)
+	(run) edge[bend left=15] node {(1)} (wait)
 	(stop) edge[bend left=15] node {cmd == 0} (idle)
 	(wait) edge[bend left=60] node {go \& level \textless{} 3} (idle)
-	(wait) edge[bend left=15] node[pos=0.62] {go \& level \textgreater{}= 3} (run);
+	(wait) edge[bend left=15] node {(3)} (run);
+	\node[anchor=north west, align=left, font=\sffamily\scriptsize, yshift=-0.4cm]
+		at (current bounding box.south west) {(1) level \textgreater{}= 3 \& level != 7\\
+		(2) level == 7 / alarm\\
+		(3) go \& level \textgreater{}= 3};
 \end{tikzpicture}

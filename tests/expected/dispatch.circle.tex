@@ -1,7 +1,7 @@
 % The pictures need \usepackage{tikz} and the lines below, once per document.
 \usetikzlibrary{arrows.meta, shadows}
 \tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -12,12 +12,13 @@
 % 'state' of module 'dispatch'.
 % Inputs: cmd == 0, cmd == 1, cmd == 2, cmd == 3, go, level < 3, level == 0, level == 7, level >= 3.
 % Outputs: busy, alarm; outputs that are not listed are 0.
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
-	\node[fsm_state] (idle) at (0,4.46) {IDLE};
-	\node[fsm_state] (load) at (4.24,1.38) {LOAD\\busy};
-	\node[fsm_state] (run) at (2.62,-3.61) {RUN\\busy};
-	\node[fsm_state] (stop) at (-4.24,1.38) {STOP\\busy};
-	\node[fsm_state] (wait) at (-2.62,-3.61) {WAIT\\busy};
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=1.5cm, minimum height=0.82cm}]
+	\node[fsm_state] (idle) at (0,4.7) {IDLE};
+	\node[fsm_state] (load) at (4.47,1.45) {LOAD\\\scriptsize busy};
+	\node[fsm_state] (run) at (2.76,-3.8) {RUN\\\scriptsize busy};
+	\node[fsm_state] (stop) at (-4.47,1.45) {STOP\\\scriptsize busy};
+	\node[fsm_state] (wait) at (-2.76,-3.8) {WAIT\\\scriptsize busy};
 	\draw[fsm_init] ([yshift=0.6cm]idle.north) node[anchor=south] {rst} -- (idle.north);
 	\path[fsm_transition]
 	(idle) edge node {cmd == 1} (load)
@@ -25,7 +26,7 @@
 	(idle) edge[bend left=15] node[pos=0.83] {go \& cmd == 3} (stop)
 	(load) edge (run)
 	(run) edge[bend left=15] node {level == 0} (idle)
-	(run) edge node[pos=0.73] {level == 7 / alarm} (stop)
+	(run) edge node[pos=0.27] {level == 7 / alarm} (stop)
 	(run) edge[bend left=15] node {level \textgreater{}= 3 \& level != 7} (wait)
 	(stop) edge[bend left=15] node {cmd == 0} (idle)
 	(wait) edge node[pos=0.27] {go \& level \textless{} 3} (idle)

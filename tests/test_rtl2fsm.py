@@ -19,6 +19,7 @@ Set the environment variable YOSYS to use a Yosys that is not on the PATH.
 
 import itertools
 import json
+import math
 import os
 import random
 import re
@@ -182,6 +183,63 @@ class Pictures(unittest.TestCase):
                     self.assertEqual(code, 0, err)
                     with open(cases.expected(case, layout)) as handle:
                         self.assertEqual(out, handle.read())
+
+    def test_grid(self):
+        """In the grid layout, read back from the TikZ text, the states do
+        not touch, every edge is a line or one arc, and no edge runs through
+        another state."""
+        number = r"(-?[\d.]+)"
+        for case in cases.CASES:
+            with open(cases.expected(case, "grid")) as handle:
+                pictures = handle.read().split(r"\begin{tikzpicture}")[1:]
+            for text in pictures:
+                size = re.search("minimum width=%scm, minimum height=%scm"
+                                 % (number, number), text)
+                width, height = map(float, size.groups())
+                at = {name: (float(x), float(y)) for name, x, y in re.findall(
+                    r"\\node\[fsm_state\] \((\w+)\) at \(%s,%s\)"
+                    % (number, number), text)}
+                for a, b in itertools.combinations(at.values(), 2):
+                    self.assertTrue(abs(a[0] - b[0]) > width + 0.5 or
+                                    abs(a[1] - b[1]) > height + 0.5)
+                self.assertNotIn("controls", text)
+                bends = {}
+                for a, options, b in re.findall(
+                        r"^\t\((\w+)\) edge(\[.*?\])? .*\((\w+)\);?$",
+                        text, re.M):
+                    if a == b:
+                        continue
+                    turn = re.search(r"bend (left|right)=(\d+)", options)
+                    angle = int(turn.group(2)) if turn else 0
+                    if turn and turn.group(1) == "right":
+                        angle = -angle
+                    bends[a, b] = angle
+                    if (b, a) in bends:     # not on each other
+                        self.assertGreaterEqual(angle + bends[b, a], 30)
+                    (x1, y1), (x2, y2) = at[a], at[b]
+                    # the highest point of the arc is at tan(angle / 2) / 2
+                    # of its length; a parabola is close enough
+                    top = math.tan(math.radians(angle) / 2) / 2
+                    for i in range(1, 50):
+                        t = i / 50
+                        h = 4 * t * (1 - t) * top
+                        x = x1 + t * (x2 - x1) - h * (y2 - y1)
+                        y = y1 + t * (y2 - y1) + h * (x2 - x1)
+                        for name, (cx, cy) in at.items():
+                            if name not in (a, b):
+                                self.assertFalse(
+                                    abs(x - cx) < width / 2 and
+                                    abs(y - cy) < height / 2,
+                                    "%s: %s -> %s runs through %s"
+                                    % (case["name"], a, b, name))
+
+    def test_long_labels_are_numbered(self):
+        edges = {(0, 1): ["go"], (1, 0): ["a & b & c & d & e"],
+                 (1, 2): ["a & b & c & d & e"], (2, 0): ["x", "y"], (0, 2): []}
+        short, listed = rtl2fsm.number_labels(edges)
+        self.assertEqual(short, {(0, 1): ["go"], (1, 0): ["(1)"],
+                                 (1, 2): ["(1)"], (2, 0): ["(2)"], (0, 2): []})
+        self.assertEqual(listed, [["a & b & c & d & e"], ["x", "y"]])
 
     def test_expected_formats(self):
         for case in cases.CASES:
@@ -725,7 +783,7 @@ class Latex(unittest.TestCase):
 
     def test_pictures_compile(self):
         for case in cases.CASES:
-            for layout in ["circle"] + (["dot"] if DOT else []):
+            for layout in ["grid", "circle"] + (["dot"] if DOT else []):
                 with self.subTest(design=case["name"], layout=layout):
                     self.compile("--json", cases.netlist(case),
                                  "--layout", layout,

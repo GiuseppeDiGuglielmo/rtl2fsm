@@ -36,20 +36,21 @@ pdflatex ctrl.tex
 The picture is this code:
 
 ```latex
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
-	\node[fsm_state] (idle) at (0,1.96) {IDLE\\en};
-	\node[fsm_state] (run) at (1.7,-0.98) {RUN};
-	\node[fsm_state] (done) at (-1.7,-0.98) {DONE};
-	\draw[fsm_init] ([yshift=0.6cm]idle.north) node[anchor=south] {rst} -- (idle.north);
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=1.5cm, minimum height=0.82cm}]
+	\node[fsm_state] (idle) at (0,0) {IDLE\\\scriptsize en};
+	\node[fsm_state] (run) at (2.9,0) {RUN};
+	\node[fsm_state] (done) at (0,-2.52) {DONE};
+	\draw[fsm_init] ([xshift=-0.6cm]idle.west) node[anchor=east] {rst} -- (idle.west);
 	\path[fsm_transition]
 	(idle) edge node {start} (run)
-	(run) edge[out=330, in=300, loop] node[anchor=135] {!eq / en, sel} (run)
+	(run) edge[out=60, in=30, loop] node[anchor=225] {!eq / en, sel} (run)
 	(run) edge node {eq} (done)
 	(done) edge node {!start} (idle);
 \end{tikzpicture}
 ```
 
-A larger machine, the UART receiver in [`tests/designs/uart.v`](tests/designs/uart.v), placed by Graphviz:
+A larger machine, the UART receiver in [`tests/designs/uart.v`](tests/designs/uart.v):
 
 <img src="docs/uart.png" width="520" alt="State diagram of a UART receiver with six states">
 
@@ -103,7 +104,7 @@ pip install rtl2fsm
 This gives the last release. `pip install git+https://github.com/GiuseppeDiGuglielmo/rtl2fsm` gives the current state of this repository, with the changes listed as unreleased in [CHANGELOG.md](CHANGELOG.md).
 
 - **Python 3.10 or later** and **Yosys** are required.
-- **Graphviz** is needed only for the `dot` layout of the TikZ pictures, and to draw the files of `--format dot`.
+- **Graphviz** is needed only for `--layout dot`, and to draw the files of `--format dot`.
 - **LaTeX with TikZ** compiles the pictures.
 
 It was developed with Python 3.12, Yosys 0.69 and TeX Live 2025, and the tests also pass with Yosys 0.33 and 0.52. The oldest versions that work are [not known yet](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10).
@@ -130,7 +131,7 @@ python3 rtl2fsm.py [options] file.v ...
 | `--datapath` | Writes the [datapath](#datapath) for netlistsvg instead of the state machine. The options for pictures have no effect on it. |
 | `--self-loops` | Also draws the transitions that stay in a state and set no output. |
 | `--format NAME` | `tikz` (default), `dot` for a Graphviz file, or `mermaid` for a Mermaid state diagram. The three options below are for `tikz` only. |
-| `--layout NAME` | `circle`, `row`, `column` or `dot`. The default is a circle up to four states and `dot` above that. |
+| `--layout NAME` | `grid` (default), `circle`, `row`, `column` or `dot`. `grid` places the states so that the edges are short and cross little, and draws every edge as a straight line or one arc. `dot` leaves the placement to Graphviz. |
 | `--styles NAME` | `inline` (default): the output defines the three styles it uses and needs only TikZ. `package`: the output uses the styles of the [register-transfer-level](https://github.com/lukasrumpel/register-transfer-level) LaTeX package. |
 | `--json FILE` | Reads a netlist that Yosys already wrote and does not run Yosys. |
 | `--yosys PATH` | Yosys executable, if it is not on the `PATH`. |
@@ -148,8 +149,9 @@ Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzse
 - **Outputs with conditions of their own** are left out. A flag that an input clears in every state would split every transition in two, once with the flag and once without. The script names what it left out, and `--outputs A,B` draws it.
 - **Reset**: a synchronous reset is the arrow into the reset state, not a transition out of every state.
 - **Self-loops** that set no output are left out unless you ask for them.
+- **Long labels** that do not fit are replaced by a number such as `(1)`, and the full texts are listed below the picture.
 
-The `circle`, `row` and `column` layouts write edges such as `(idle) edge node {start} (run)` that are easy to change by hand. The `dot` layout writes fixed coordinates for the states and the curves.
+The `grid`, `circle`, `row` and `column` layouts write edges such as `(idle) edge node {start} (run)` that are easy to change by hand. The `dot` layout writes fixed coordinates for the states and the curves.
 
 ## Machines in submodules
 
@@ -183,7 +185,7 @@ These are known gaps. Each one has an issue with a description of the problem, w
 - [#11](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/11) The datapath is not drawn as TikZ. `--datapath` needs netlistsvg, which writes an SVG file.
 - [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - Conditions stop at the ports of a module: a label shows the name of the port, not what drives it in the parent module.
-- [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position, and large machines need Graphviz. In the `column` layout a label can still touch an edge.
+- [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position. In the `column` layout a label can still touch an edge.
 - [#13](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/13) An output with a condition of its own is left out, not drawn with that condition. A register that is loaded with a one-bit signal is drawn as two transitions, one for 0 and one for 1.
 - [#14](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/14) A transition that every state has, such as "on `stop` go to IDLE", is drawn once per state.
 - [#15](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/15) A machine with more than 1024 combinations of state and condition is not drawn. The control state of a processor is such a machine.

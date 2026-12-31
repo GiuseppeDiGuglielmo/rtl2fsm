@@ -1,7 +1,7 @@
 % The pictures need \usepackage{tikz} and the lines below, once per document.
 \usetikzlibrary{arrows.meta, shadows}
 \tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -12,15 +12,16 @@
 % 'state' of module 'handshake'.
 % Inputs: clr, ok, req.
 % Outputs: busy, ack, fail, code; outputs that are not listed are 0.
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=1.5cm, minimum height=0.82cm}]
 	\node[fsm_state] (idle) at (0,0) {IDLE};
-	\node[fsm_state] (busy) at (7.23,0) {BUSY\\busy};
-	\node[fsm_state] (done) at (14.46,0) {DONE};
-	\draw[fsm_init] ([yshift=0.6cm]idle.north) node[anchor=south] {rst} -- (idle.north);
+	\node[fsm_state] (busy) at (5.81,0) {BUSY\\\scriptsize busy};
+	\node[fsm_state] (done) at (11.62,0) {DONE};
+	\draw[fsm_init] ([xshift=-0.6cm]idle.west) node[anchor=east] {rst} -- (idle.west);
 	\path[fsm_transition]
-	(idle) edge[out=195, in=165, loop] node[anchor=0] {!req \& clr / fail \textless{}= 0} (idle)
-	(idle) edge[bend left=15] node {req \& !clr / code \textless{}= 1\\req \& clr / fail \textless{}= 0, code \textless{}= 1} (busy)
-	(busy) edge[bend left=15] node {!ok \& clr / fail \textless{}= 1, code \textless{}= 3} (idle)
+	(idle) edge[out=105, in=75, loop] node[anchor=270] {!req \& clr / fail \textless{}= 0} (idle)
+	(idle) edge[bend left=15] node[pos=0.62] {req \& !clr / code \textless{}= 1\\req \& clr / fail \textless{}= 0, code \textless{}= 1} (busy)
+	(busy) edge[bend left=15] node[pos=0.38] {!ok \& clr / fail \textless{}= 1, code \textless{}= 3} (idle)
 	(busy) edge node {ok / ack \textless{}= 1, code \textless{}= 2} (done)
 	(done) edge[bend left=40] (idle);
 \end{tikzpicture}

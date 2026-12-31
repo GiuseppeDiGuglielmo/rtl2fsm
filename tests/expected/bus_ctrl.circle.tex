@@ -1,7 +1,7 @@
 % The pictures need \usepackage{tikz} and the lines below, once per document.
 \usetikzlibrary{arrows.meta, shadows}
 \tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -12,13 +12,14 @@
 % 'state' of module 'bus_ctrl'.
 % Inputs: cmd != 0, cmd == 0, cmd == 1, cmd == 2, err, ready.
 % Outputs: op, busy, ack, irq; outputs that are not listed are 0.
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
-	\node[fsm_state] (idle) at (0,5.13) {IDLE};
-	\node[fsm_state] (addr) at (4.44,2.57) {ADDR\\op=1, busy};
-	\node[fsm_state] (write) at (4.44,-2.57) {WRITE\\op=3, busy};
-	\node[fsm_state] (read) at (0,-5.13) {READ\\op=2, busy};
-	\node[fsm_state] (wait) at (-4.44,-2.57) {WAIT\\busy};
-	\node[fsm_state] (fail) at (-4.44,2.57) {FAIL\\busy, irq};
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=1.8cm, minimum height=0.82cm}]
+	\node[fsm_state] (idle) at (0,4.66) {IDLE};
+	\node[fsm_state] (addr) at (4.03,2.33) {ADDR\\\scriptsize op=1, busy};
+	\node[fsm_state] (write) at (4.03,-2.33) {WRITE\\\scriptsize op=3, busy};
+	\node[fsm_state] (read) at (0,-4.66) {READ\\\scriptsize op=2, busy};
+	\node[fsm_state] (wait) at (-4.03,-2.33) {WAIT\\\scriptsize busy};
+	\node[fsm_state] (fail) at (-4.03,2.33) {FAIL\\\scriptsize busy, irq};
 	\draw[fsm_init] ([yshift=0.6cm]idle.north) node[anchor=south] {!rst\_n} -- (idle.north);
 	\path[fsm_transition]
 	(idle) edge[bend left=15] node {cmd != 0} (addr)

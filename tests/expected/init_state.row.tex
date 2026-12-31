@@ -1,7 +1,7 @@
 % The pictures need \usepackage{tikz} and the lines below, once per document.
 \usetikzlibrary{arrows.meta, shadows}
 \tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -12,14 +12,15 @@
 % 'state_reg' of module 'init_state'.
 % Inputs: last, valid.
 % Outputs: ready_next, ready; outputs that are not listed are 0.
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
-	\node[fsm_state] (stateidle) at (0,0) {STATE\_IDLE\\ready\_next\\ready \textless{}= 1};
-	\node[fsm_state] (statebody) at (5.33,0) {STATE\_BODY\\ready\_next\\ready \textless{}= 1};
-	\node[fsm_state] (statedone) at (10.66,0) {STATE\_DONE};
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=2.4cm, minimum height=1.14cm}]
+	\node[fsm_state] (stateidle) at (0,0) {STATE\_IDLE\\\scriptsize ready\_next\\\scriptsize ready \textless{}= 1};
+	\node[fsm_state] (statebody) at (5.27,0) {STATE\_BODY\\\scriptsize ready\_next\\\scriptsize ready \textless{}= 1};
+	\node[fsm_state] (statedone) at (10.54,0) {STATE\_DONE};
 	\draw[fsm_init] ([xshift=-0.6cm]stateidle.west) node[anchor=east] {rst} -- (stateidle.west);
 	\path[fsm_transition]
 	(stateidle) edge node {valid \& !last} (statebody)
-	(stateidle) edge[bend left=15] node[pos=0.38] {valid \& last} (statedone)
-	(statebody) edge node[pos=0.38] {valid \& last} (statedone)
+	(stateidle) edge[bend left=15] node {valid \& last} (statedone)
+	(statebody) edge node {valid \& last} (statedone)
 	(statedone) edge[bend left=15] (stateidle);
 \end{tikzpicture}

@@ -1,7 +1,7 @@
 % The pictures need \usepackage{tikz} and the lines below, once per document.
 \usetikzlibrary{arrows.meta, shadows}
 \tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -12,23 +12,32 @@
 % 'state' of module 'uart_rx'.
 % Inputs: baud_tick, last, mid, rx, rx == par.
 % Outputs: shift, valid, frame_err; outputs that are not listed are 0.
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=2.36cm, minimum height=0.82cm}]
 	\node[fsm_state] (idle) at (0,0) {IDLE};
-	\node[fsm_state] (start) at (0,-4.2) {START};
-	\node[fsm_state] (data) at (0,-8.4) {DATA};
-	\node[fsm_state] (parity) at (0,-12.6) {PARITY};
-	\node[fsm_state] (stop) at (0,-16.8) {STOP};
-	\node[fsm_state] (err) at (0,-21) {ERR\\frame\_err \textless{}= 1};
+	\node[fsm_state] (start) at (0,-2.8) {START};
+	\node[fsm_state] (data) at (0,-5.6) {DATA};
+	\node[fsm_state] (parity) at (0,-8.4) {PARITY};
+	\node[fsm_state] (stop) at (0,-11.2) {STOP};
+	\node[fsm_state] (err) at (0,-14) {ERR\\\scriptsize frame\_err \textless{}= 1};
 	\draw[fsm_init] ([yshift=0.6cm]idle.north) node[anchor=south] {rst} -- (idle.north);
 	\path[fsm_transition]
 	(idle) edge[bend left=15] node {!rx} (start)
-	(start) edge[bend left=15] node {rx \& baud\_tick \& mid} (idle)
-	(start) edge node {!rx \& baud\_tick \& mid} (data)
-	(data) edge[out=15, in=-15, loop] node[anchor=180] {baud\_tick \& mid \& !last / shift} (data)
-	(data) edge node {baud\_tick \& mid \& last / shift} (parity)
-	(parity) edge node[swap] {rx == par \& baud\_tick \& mid} (stop)
-	(parity) edge[bend left=40] node {rx != par \& baud\_tick \& mid} (err)
-	(stop) edge[bend left=60] node[pos=0.38] {rx \& baud\_tick \& mid / valid \textless{}= 1} (idle)
-	(stop) edge node[swap] {!rx \& baud\_tick \& mid} (err)
+	(start) edge[bend left=15] node {(7)} (idle)
+	(start) edge node {(1)} (data)
+	(data) edge[out=15, in=-15, loop] node[anchor=180] {(5)} (data)
+	(data) edge node {(6)} (parity)
+	(parity) edge node {(4)} (stop)
+	(parity) edge[bend left=40] node {(3)} (err)
+	(stop) edge[bend left=60] node {(2)} (idle)
+	(stop) edge node {(1)} (err)
 	(err) edge[bend left=70] node {rx} (idle);
+	\node[anchor=north west, align=left, font=\sffamily\scriptsize, yshift=-0.4cm]
+		at (current bounding box.south west) {(1) !rx \& baud\_tick \& mid\\
+		(2) rx \& baud\_tick \& mid / valid \textless{}= 1\\
+		(3) rx != par \& baud\_tick \& mid\\
+		(4) rx == par \& baud\_tick \& mid\\
+		(5) baud\_tick \& mid \& !last / shift\\
+		(6) baud\_tick \& mid \& last / shift\\
+		(7) rx \& baud\_tick \& mid};
 \end{tikzpicture}

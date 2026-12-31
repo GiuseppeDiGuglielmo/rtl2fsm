@@ -1,7 +1,7 @@
 % The pictures need \usepackage{tikz} and the lines below, once per document.
 \usetikzlibrary{arrows.meta, shadows}
 \tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -12,11 +12,12 @@
 % 's' of module 'light'.
 % Inputs: car, tick.
 % Outputs: rgy; outputs that are not listed are 0.
-\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]
-	\node[fsm_state] (red) at (0,0) {RED\\rgy=4};
-	\node[fsm_state] (redyellow) at (4.12,0) {RED\_YELLOW\\rgy=5};
-	\node[fsm_state] (green) at (8.24,0) {GREEN\\rgy=2};
-	\node[fsm_state] (yellow) at (12.37,0) {YELLOW\\rgy=1};
+\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,
+	fsm_state/.append style={minimum width=2.4cm, minimum height=0.82cm}]
+	\node[fsm_state] (red) at (0,0) {RED\\\scriptsize rgy=4};
+	\node[fsm_state] (redyellow) at (4.25,0) {RED\_YELLOW\\\scriptsize rgy=5};
+	\node[fsm_state] (green) at (8.5,0) {GREEN\\\scriptsize rgy=2};
+	\node[fsm_state] (yellow) at (12.74,0) {YELLOW\\\scriptsize rgy=1};
 	\draw[fsm_init] ([xshift=-0.6cm]red.west) node[anchor=east] {rst} -- (red.west);
 	\path[fsm_transition]
 	(red) edge node {tick \& car} (redyellow)

@@ -55,9 +55,9 @@ What the picture shows:
   * A transition that stays in its state and sets no output is not drawn
     (see --self-loops).
 
-Small machines are placed on a circle with edges that are easy to change by
-hand. From five states on, Graphviz (if installed) places the states and
-routes the edges, which gives a cleaner picture with fixed coordinates.
+All states are boxes of one size. They are placed on a grid so that the edges
+are short and cross little, and every edge is a straight line or one arc. If
+the labels do not fit, the long ones are numbered and listed below.
 """
 
 import argparse
@@ -66,6 +66,7 @@ import itertools
 import json
 import math
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -112,7 +113,7 @@ MAX_SPLITS = 1024
 # TikZ libraries and styles of the pictures written with --styles inline
 LIBRARIES = "arrows.meta, shadows"
 STYLES = r"""\tikzset{
-	fsm_state/.style={draw, circle, fill=green!8, minimum size=1.1cm,
+	fsm_state/.style={draw, rounded corners=5pt, fill=green!8,
 		inner sep=1pt, align=center, font=\sffamily\small, drop shadow},
 	fsm_transition/.style={->, auto, align=center,
 		font=\sffamily\scriptsize},
@@ -1696,7 +1697,7 @@ def circle_order(diagram, states):
     return best
 
 
-def place_dot(diagram, radius):
+def place_dot(diagram, shape):
     """Layout by Graphviz: positions of the states, the route of each edge
     as the points of a Bezier spline, and the place of each label."""
     if shutil.which("dot") is None:
@@ -1706,10 +1707,11 @@ def place_dot(diagram, radius):
         return "%.3f" % (value / 2.54)
 
     lines = ["digraph fsm {", "nodesep=0.45; ranksep=0.5; splines=true;",
-             "node [shape=circle, fixedsize=true, label=\"\"];",
+             "node [shape=box, fixedsize=true, label=\"\", width=%s, "
+             "height=%s];" % (inch(shape.width), inch(shape.height)),
              "edge [arrowhead=none, fontname=\"Courier\", fontsize=6.6];"]
     for state in diagram.order():
-        lines.append("s%d [width=%s];" % (state, inch(2 * radius[state])))
+        lines.append("s%d;" % state)
     for edge, text in diagram.edges.items():
         # a label of the same size, for dot to make room for it
         label = "\\n".join("x" * (len(line) + 1) for line in text)
@@ -1735,7 +1737,8 @@ def place_dot(diagram, radius):
             if diagram.edges[edge] != [""]:      # label text, then its place
                 places[edge] = (2.54 * float(part[5 + 2 * count]),
                                 2.54 * float(part[6 + 2 * count]))
-    if len(positions) != len(radius) or len(routes) != len(diagram.edges):
+    if (len(positions) != len(diagram.order()) or
+            len(routes) != len(diagram.edges)):
         return None
     left = min(x for x, _ in positions.values())
     top = max(y for _, y in positions.values())
@@ -1800,15 +1803,177 @@ def unit(angle):
     return math.cos(math.radians(angle)), math.sin(math.radians(angle))
 
 
+class Shape:
+    """The box of a state; all states of a picture have the same one."""
+
+    def __init__(self, diagram):
+        self.width, self.height = 1.5, 0.8
+        for state in diagram.order():
+            name, lines = diagram.state_label(state)[0], \
+                diagram.state_lines(state)
+            self.width = max([self.width, 0.2 * len(name) + 0.4] +
+                             [0.14 * len(line) + 0.4 for line in lines])
+            self.height = max(self.height, 0.5 + 0.32 * len(lines))
+
+    def reach(self, angle):
+        """Distance from the centre to the border in a direction."""
+        x, y = unit(angle)
+        return min(self.width / 2 / max(abs(x), 1e-6),
+                   self.height / 2 / max(abs(y), 1e-6))
+
+    def box(self, centre, margin=0.0):
+        x, y = self.width / 2 + margin, self.height / 2 + margin
+        return centre[0] - x, centre[1] - y, centre[0] + x, centre[1] + y
+
+
+def crossing(a, b, c, d):
+    """True if two line segments cross."""
+    def side(p, q, r):
+        return ((q[0] - p[0]) * (r[1] - p[1]) -
+                (q[1] - p[1]) * (r[0] - p[0]))
+
+    return (side(a, b, c) * side(a, b, d) < -1e-9 and
+            side(c, d, a) * side(c, d, b) < -1e-9)
+
+
+def line_hits_box(a, b, box):
+    """True if a line segment touches a box."""
+    corners = [(box[0], box[1]), (box[2], box[1]),
+               (box[2], box[3]), (box[0], box[3])]
+    return (box[0] <= a[0] <= box[2] and box[1] <= a[1] <= box[3] or
+            box[0] <= b[0] <= box[2] and box[1] <= b[1] <= box[3] or
+            crossing(a, b, corners[0], corners[2]) or
+            crossing(a, b, corners[1], corners[3]))
+
+
+# the least space between the columns and between the rows of the grid
+GAP = (1.4, 1.7)
+
+
+def place_grid(diagram, shape):
+    """state -> (column, row): the cells of a grid where the edges are short,
+    cross little, do not run through other states, and lead downwards.
+
+    Pairs of cells are swapped at random, and a swap that makes the picture
+    worse is kept less and less often (simulated annealing). The numbers are
+    always the same ones, and so is the picture."""
+    order = diagram.order()
+    rank = {state: i for i, state in enumerate(order)}
+    edges = sorted({tuple(sorted(edge, key=rank.get))
+                    for edge in diagram.edges if edge[0] != edge[1]})
+    pairs = list(itertools.combinations(edges, 2))
+    columns = max(2, math.ceil(math.sqrt(len(order))))
+    if len(order) == 1:
+        return {order[0]: (0, 0)}
+    rows = math.ceil(len(order) / columns) + 1
+    cells = [(x, y) for y in range(rows) for x in range(columns)]
+    # the box of a state in cells, when the columns and rows are closest
+    wide = (shape.width / 2 + 0.12) / (shape.width + GAP[0])
+    high = (shape.height / 2 + 0.12) / (shape.height + GAP[1])
+    known = {}
+
+    def blocks(p, q, s):
+        """True if the line from cell p to cell q runs through cell s."""
+        key = q[0] - p[0], q[1] - p[1], s[0] - p[0], s[1] - p[1]
+        if key not in known:
+            known[key] = line_hits_box((0, 0), key[:2], (
+                key[2] - wide, key[3] - high, key[2] + wide, key[3] + high))
+        return known[key]
+
+    def cost(slots):
+        at = {state: cells[i] for i, state in enumerate(slots)
+              if state is not None}
+        # the first state is at the top: there is room for the reset arrow
+        total = 10 * at[order[0]][1]
+        for a, b in edges:
+            p, q = at[a], at[b]
+            total += math.sqrt((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2)
+            total += 0.3 * (p[1] > q[1])
+            total += 5 * sum(blocks(p, q, at[s]) for s in order
+                             if s != a and s != b)
+        return total + 3 * sum(
+            crossing(at[a], at[b], at[c], at[d]) for (a, b), (c, d) in pairs)
+
+    steps = min(2500, 1500000 // (len(pairs) + len(edges) * len(order) + 1))
+    best = None
+    for seed in range(3):
+        draw_number = random.Random(seed).random
+        slots = order + [None] * (len(cells) - len(order))
+        now, heat = cost(slots), 3.0
+        for _ in range(steps):
+            best = min(best or (now, slots[:]), (now, slots[:]),
+                       key=lambda entry: entry[0])
+            i, j = (int(draw_number() * len(slots)) for _ in range(2))
+            if slots[i] == slots[j]:
+                continue
+            slots[i], slots[j] = slots[j], slots[i]
+            new = cost(slots)
+            if new <= now or draw_number() < math.exp((now - new) / heat):
+                now = new
+            else:
+                slots[i], slots[j] = slots[j], slots[i]
+            heat *= 0.01 ** (1 / steps)
+    return {state: cells[i] for i, state in enumerate(best[1])
+            if state is not None}
+
+
+def grid_bends(edges, positions, shape):
+    """The bend of each edge of the grid: straight if nothing is in the way,
+    else the flattest arc that keeps clear of the states and crosses few
+    other edges. An edge and its reverse edge bend apart."""
+    boxes = {state: shape.box(p, 0.12) for state, p in positions.items()}
+    bends = {edge: 18 if edge[::-1] in edges else 0 for edge in edges}
+
+    def path(edge, angle):
+        curve = Curve(positions[edge[0]], positions[edge[1]], shape, angle)
+        return curve.samples()[::3]
+
+    def around(points):
+        xs, ys = [x for x, _ in points], [y for _, y in points]
+        return min(xs), min(ys), max(xs), max(ys)
+
+    paths = {edge: path(edge, bends[edge]) for edge in edges}
+    areas = {edge: around(points) for edge, points in paths.items()}
+
+    def cost(edge, angle):
+        points = path(edge, angle)
+        area = around(points)
+        total = 0.03 * abs(angle)
+        # an edge and its reverse edge must not lie on each other
+        if edge[::-1] in bends and angle + bends[edge[::-1]] < 30:
+            total += 1000
+        for state, box in boxes.items():
+            if state not in edge and boxes_overlap(area, box):
+                total += 20 * any(line_hits_box(p, q, box)
+                                  for p, q in zip(points, points[1:]))
+        for other, line in paths.items():
+            if other != edge and boxes_overlap(area, areas[other]):
+                total += 3 * sum(
+                    crossing(a, b, c, d) for a, b in zip(points, points[1:])
+                    for c, d in zip(line, line[1:]))
+        return total
+
+    for _ in range(2):
+        for edge in edges:
+            choices = ([18, 32, 48, -18, -32] if edge[::-1] in edges else
+                       [0, 20, -20, 35, -35, 50, -50, 65, -65])
+            bends[edge] = min(choices, key=lambda a: cost(edge, a))
+            paths[edge] = path(edge, bends[edge])
+            areas[edge] = around(paths[edge])
+    return bends
+
+
 class Curve:
     """The path of an edge between the borders of two states, as TikZ draws
     it for 'bend left'."""
 
-    def __init__(self, a, b, radius_a, radius_b, angle):
+    def __init__(self, a, b, shape, angle):
+        self.points = None
         phi = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
         out, back = unit(phi + angle), unit(phi + 180 - angle)
-        self.p0 = (a[0] + radius_a * out[0], a[1] + radius_a * out[1])
-        self.p3 = (b[0] + radius_b * back[0], b[1] + radius_b * back[1])
+        near, far = shape.reach(phi + angle), shape.reach(phi + 180 - angle)
+        self.p0 = (a[0] + near * out[0], a[1] + near * out[1])
+        self.p3 = (b[0] + far * back[0], b[1] + far * back[1])
         reach = math.hypot(self.p3[0] - self.p0[0], self.p3[1] - self.p0[1])
         reach *= 0.3915 if angle else 1 / 3.0
         self.p1 = (self.p0[0] + reach * out[0], self.p0[1] + reach * out[1])
@@ -1829,7 +1994,9 @@ class Curve:
         return -(y2 - y1) / length, (x2 - x1) / length
 
     def samples(self):
-        return [self.point(i / 24.0) for i in range(25)]
+        if self.points is None:
+            self.points = [self.point(i / 24.0) for i in range(25)]
+        return self.points
 
 
 def text_box(lines, char, line):
@@ -2052,51 +2219,102 @@ def node_names(names):
 
 def draw(diagram, layout, source_name, inline=True):
     """The TikZ picture of a machine. If labels overlap something, the
-    states are moved apart until nothing overlaps. If that does not help,
-    the picture stays at its first size."""
-    first = None
-    for grow in (1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3):
-        text, cost = draw_once(diagram, layout, source_name, inline, grow)
-        if not cost:
-            return text
-        first = first or text
-    return first
+    states are moved apart. If that does not help, the long labels are
+    numbered and listed below the picture."""
+    best, found = None, {}
+    cells = None
+    if layout in ("auto", "grid"):
+        cells = place_grid(diagram, Shape(diagram))
+    for numbered, sizes in ((False, (1, 1.15, 1.3, 1.5)),
+                            (True, (1, 1.2, 1.4, 1.7, 2))):
+        for grow in sizes:
+            text, cost = draw_once(diagram, layout, source_name, inline,
+                                   grow, numbered, cells, found)
+            if not cost:
+                return text
+            if best is None or cost < best[0]:
+                best = (cost, text)
+    return best[1]
 
 
-def draw_once(diagram, layout, source_name, inline, grow):
+def number_labels(edges):
+    """(labels, list): the labels with a number in the place of a long text,
+    and the texts of the numbers."""
+    short, listed = {}, []
+    for edge, lines in edges.items():
+        if len(lines) == 1 and len(lines[0]) <= 14 or not lines:
+            short[edge] = lines
+            continue
+        if lines not in listed:
+            listed.append(lines)
+        short[edge] = ["(%d)" % (listed.index(lines) + 1)]
+    return short, listed
+
+
+def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
+              found):
     machine = diagram.machine
     nodes = node_names(diagram.names)
     module = machine.module
     order = diagram.order()
 
-    radius = {}
-    for state in order:
-        name, moore = diagram.state_label(state)
-        width, height = text_box([name] + diagram.state_lines(state),
-                                 0.2, 0.4)
-        radius[state] = max(0.58, math.hypot(width - 0.16, height - 0.16) / 2
-                            + 0.06)
+    shape = Shape(diagram)
+    # half of the size that counts between two states of a row or a column
+    radius = dict.fromkeys(order, (
+        shape.height if layout == "column" else shape.width) / 2)
+    texts, listed = diagram.edges, []
+    if numbered:
+        texts, listed = number_labels(diagram.edges)
 
     routes = places = None
     if layout == "auto":
-        layout = ("dot" if len(order) > 4 and shutil.which("dot")
-                  else "circle")
+        layout = "grid"
     if layout == "dot":
-        routed = place_dot(diagram, radius)
+        routed = place_dot(diagram, shape)
         if routed:
             positions, routes, places = routed
         else:
-            warn("cannot run Graphviz 'dot'; using the circle layout")
-            layout = "circle"
-    if routes is None:
+            warn("cannot run Graphviz 'dot'; using the grid layout")
+            layout = "grid"
+            cells = place_grid(diagram, shape)
+    if layout == "grid":
+        widths = sorted(text_box(texts[edge], 0.14, 0.3)[0]
+                        for edge in texts if edge[0] != edge[1] and
+                        texts[edge]) or [0]
+        across = shape.width + max(GAP[0], min(
+            widths[len(widths) * 3 // 4], 3.2))
+        positions = {state: (grow * across * x,
+                             -grow * (shape.height + GAP[1]) * y)
+                     for state, (x, y) in cells.items()}
+    elif routes is None:
         positions = {state: (grow * x, grow * y) for state, (x, y) in
                      place(diagram, layout, radius).items()}
     labels = Labels()
     for state in order:
-        labels.circles.append((positions[state], radius[state]))
+        labels.boxes.append(shape.box(positions[state]))
 
     # edges between different states, and the directions they use
     bends = {}
+    if layout == "grid":
+        # a larger picture only gives the edges more room, so bends that are
+        # clear of all states stay good
+        edges = [e for e in diagram.edges if e[0] != e[1]]
+        bends = found.get(numbered) or grid_bends(edges, positions, shape)
+        through = 0
+        for edge in edges:
+            points = Curve(positions[edge[0]], positions[edge[1]], shape,
+                           bends[edge]).samples()
+            through += sum(
+                any(line_hits_box(p, q, shape.box(positions[state], 0.05))
+                    for p, q in zip(points[::3], points[3::3]))
+                for state in order if state not in edge)
+        labels.cost += 10 * through
+        if not through:
+            found[numbered] = bends
+    else:
+        # the size that lies across the edges
+        radius = dict.fromkeys(order, (
+            shape.height if layout == "row" else shape.width) / 2)
     taken = {s: [] for s in positions}
     for edge in diagram.edges:
         source, target = edge
@@ -2109,20 +2327,33 @@ def draw_once(diagram, layout, source_name, inline, grow):
             continue
         if source == target:
             continue
-        bends[edge] = bend(source, target, positions, radius, diagram.edges)
+        if edge not in bends:
+            bends[edge] = bend(source, target, positions, radius,
+                               diagram.edges)
         (x1, y1), (x2, y2) = positions[source], positions[target]
         angle = math.degrees(math.atan2(y2 - y1, x2 - x1))
         taken[source].append(angle + bends[edge])
         taken[target].append(angle + 180 - bends[edge])
         labels.curves[edge] = Curve(positions[source], positions[target],
-                                    radius[source], radius[target],
-                                    bends[edge])
+                                    shape, bends[edge])
 
     def beside(state, angle, distance, size):
         x, y = positions[state]
         dx, dy = unit(angle)
-        reach = radius[state] + distance
+        reach = shape.reach(angle) + distance
         return box_beside((x + reach * dx, y + reach * dy), (dx, dy), size)
+
+    side = None
+    if machine.reset is not None:
+        angle = free_direction(machine.reset, positions, taken[machine.reset],
+                               [180, 90, 0, 270])
+        taken[machine.reset].append(angle)
+        side = {180: "left", 90: "top", 0: "right", 270: "bottom"}[angle]
+        labels.boxes.append(beside(machine.reset, angle, 0, (0.3, 0.3)))
+        labels.boxes.append(beside(machine.reset, angle, 0.3, (0.3, 0.3)))
+        if machine.reset_label:
+            labels.boxes.append(beside(machine.reset, angle, 0.6, text_box(
+                [machine.reset_label], 0.14, 0.3)))
 
     # loops go where a state has room; their labels are at the far end
     loops = {}
@@ -2135,22 +2366,12 @@ def draw_once(diagram, layout, source_name, inline, grow):
         loops[source] = angle
         taken[source].append(angle)
         dx, dy = unit(angle)
-        reach = radius[source] + 0.4
+        box = beside(source, angle, 0.85, text_box(texts[edge], 0.14, 0.3))
+        labels.cost += labels.penalty(box, edge)
+        reach = shape.reach(angle) + 0.4
         labels.circles.append(((positions[source][0] + reach * dx,
                                 positions[source][1] + reach * dy), 0.45))
-        labels.boxes.append(beside(source, angle, 0.85, text_box(
-            diagram.edges[edge], 0.14, 0.3)))
-
-    side = None
-    if machine.reset is not None:
-        angle = free_direction(machine.reset, positions, taken[machine.reset],
-                               [180, 90, 0, 270])
-        side = {180: "left", 90: "top", 0: "right", 270: "bottom"}[angle]
-        labels.boxes.append(beside(machine.reset, angle, 0, (0.3, 0.3)))
-        labels.boxes.append(beside(machine.reset, angle, 0.3, (0.3, 0.3)))
-        if machine.reset_label:
-            labels.boxes.append(beside(machine.reset, angle, 0.6, text_box(
-                [machine.reset_label], 0.14, 0.3)))
+        labels.boxes.append(box)
 
     inputs = sorted({plain(module.literal(b)[0]) for b in diagram.input_bits})
     outputs = [name for name, _ in diagram.targets] + list(diagram.registered)
@@ -2160,8 +2381,13 @@ def draw_once(diagram, layout, source_name, inline, grow):
     if outputs:
         out.append("% Outputs: " + ", ".join(outputs) +
                    "; outputs that are not listed are 0.")
-    out.append(r"\begin{tikzpicture}[>=Stealth, thick, font=\sffamily]")
     state_style = "fsm_state" if inline else "rtl_state"
+    out.append(r"\begin{tikzpicture}[>=Stealth, thick, font=\sffamily,")
+    out.append("\t%s/.append style={%sminimum width=%scm, "
+               "minimum height=%scm}]" % (
+                   state_style, "" if inline else
+                   "rectangle, rounded corners=5pt, ",
+                   coordinate(shape.width), coordinate(shape.height)))
     edge_style = "fsm_transition" if inline else "rtl_transition"
     for state in order:
         name, moore = diagram.state_label(state)
@@ -2172,8 +2398,9 @@ def draw_once(diagram, layout, source_name, inline, grow):
                 style += "={%s}" % tex(machine.reset_label)
             if side != "left":
                 style += ", rtl_init_from=" + side
-        text = r"\\".join(tex(line) for line in
-                            [name] + diagram.state_lines(state))
+        text = r"\\".join([tex(name)] + [
+            r"\scriptsize " + tex(line)
+            for line in diagram.state_lines(state)])
         x, y = positions[state]
         out.append("\t\\node[%s] (%s) at (%s,%s) {%s};" % (
             style, nodes[state], coordinate(x), coordinate(y), text))
@@ -2204,21 +2431,21 @@ def draw_once(diagram, layout, source_name, inline, grow):
             if edge in places:
                 out.append("\t\\node[%s, auto=false] at %s {%s};"
                            % (edge_style, at(places[edge]), r"\\".join(
-                               tex(line) for line in diagram.edges[edge])))
+                               tex(line) for line in texts[edge])))
     elif diagram.edges:
         # short edges have the least room for a label: place those first
         placed = {}
         for edge in sorted(labels.curves, key=lambda e: math.hypot(
                 positions[e[0]][0] - positions[e[1]][0],
                 positions[e[0]][1] - positions[e[1]][1])):
-            placed[edge] = labels.place(edge, text_box(diagram.edges[edge],
-                                                       0.14, 0.3))
+            placed[edge] = labels.place(edge, text_box(texts[edge], 0.14,
+                                                       0.3))
         out.append("\t\\path[%s]" % edge_style)
         ordered = sorted(diagram.edges, key=lambda e: (order.index(e[0]),
                                                        order.index(e[1])))
         for edge in ordered:
             source, target = edge
-            label = r"\\".join(tex(line) for line in diagram.edges[edge])
+            label = r"\\".join(tex(line) for line in texts[edge])
             if source == target:
                 angle = loops[source]
                 options = "out=%d, in=%d, loop" % (angle + 15, angle - 15)
@@ -2239,6 +2466,16 @@ def draw_once(diagram, layout, source_name, inline, grow):
                 nodes[source], "[%s]" % options if options else "", label,
                 nodes[target]))
         out[-1] += ";"
+    if listed:
+        lines = []
+        for index, texts in enumerate(listed):
+            lines += [("(%d) " % (index + 1) if first else r"\quad ") +
+                      tex(line) for first, line in
+                      zip([True] + [False] * len(texts), texts)]
+        out.append("\t\\node[anchor=north west, align=left, "
+                   "font=\\sffamily\\scriptsize, yshift=-0.4cm]")
+        out.append("\t\tat (current bounding box.south west) {%s};"
+                   % (r"\\" + "\n\t\t").join(lines))
     out.append(r"\end{tikzpicture}")
     return "\n".join(out), labels.cost
 
@@ -2678,11 +2915,11 @@ def main():
                         help="draw the transitions that stay in a state and "
                              "set no output")
     parser.add_argument("--layout", default="auto",
-                        choices=["auto", "circle", "row", "column", "dot"],
+                        choices=["auto", "grid", "circle", "row", "column",
+                                 "dot"],
                         help="placement of the states. dot uses Graphviz for "
                              "the states and the routes of the edges. "
-                             "Default: circle up to 4 states, dot above that "
-                             "if Graphviz is installed")
+                             "Default: grid")
     parser.add_argument("--format", default="tikz",
                         choices=["tikz", "dot", "mermaid"],
                         help="tikz (default): TikZ pictures for LaTeX. dot: "

@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- States are drawn as boxes of one size in place of circles of different sizes.
+- The new layout `grid` is the default. It draws every edge as a straight line or one arc and does not need Graphviz. `--layout circle` and `--layout dot` still place the states as before.
+- Long labels that do not fit are numbered and listed below the picture.
+
 ## 0.6.0
 
 - `--datapath` writes the registers, multiplexers and operators around the controller as a netlist that [netlistsvg](https://github.com/nturley/netlistsvg) draws.
