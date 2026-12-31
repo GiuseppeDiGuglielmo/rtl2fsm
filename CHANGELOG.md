@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.8.0
 
 - An output with a condition of its own is written in its states with that condition, such as `seen <= 0 if clear`, and no longer left out. The transitions keep their labels. What every state has is written once, after "any state", and long conditions are numbered and listed below the picture. One with a very long condition is still left out and named in a message.
 - The same is done for an output that would split a transition in two, such as `ack if valid & !full`.
