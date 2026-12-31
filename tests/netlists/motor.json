@@ -1,0 +1,371 @@
+{
+ "creator": "Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)",
+ "modules": {
+  "motor": {
+   "attributes": {
+    "src": "tests/designs/motor.v:3.1-41.10",
+    "top": "00000000000000000000000000000001"
+   },
+   "cells": {
+    "$fsm$\\state$39": {
+     "attributes": {
+      "fsm_encoding": "auto",
+      "src": "tests/designs/motor.v:16.15-16.20"
+     },
+     "connections": {
+      "ARST": [
+       "0"
+      ],
+      "CLK": [
+       2
+      ],
+      "CTRL_IN": [
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "CTRL_OUT": [
+       10,
+       11,
+       12,
+       13
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "ARST_POLARITY": "1",
+      "CLK_POLARITY": "1",
+      "CTRL_IN_WIDTH": "00000000000000000000000000000110",
+      "CTRL_OUT_WIDTH": "00000000000000000000000000000100",
+      "NAME": "\\state",
+      "STATE_BITS": "00000000000000000000000000000011",
+      "STATE_NUM": "00000000000000000000000000000101",
+      "STATE_NUM_LOG2": "00000000000000000000000000000011",
+      "STATE_RST": "00000000000000000000000000000000",
+      "STATE_TABLE": "011001010100000",
+      "TRANS_NUM": "00000000000000000000000000011010",
+      "TRANS_TABLE": "100-000001000010100--10000100010100---1-00010010100-----10000010100---0100000010100-100000000010011-0-0000110100011-1-0000100100011---1-00010100011-----10000100011---0100000100010--00001001000010--10000101000010---1-00011000010-----10001000010---0100001000001---1-000100010010--0000010001001-----10000001001---01000000010011--0000000001000--10000110000000---1-00010000000-----10000000000---0100000000000--00000000000"
+     },
+     "port_directions": {
+      "ARST": "input",
+      "CLK": "input",
+      "CTRL_IN": "input",
+      "CTRL_OUT": "output"
+     },
+     "type": "$fsm"
+    },
+    "$logic_or$tests/designs/motor.v:37$6": {
+     "attributes": {
+      "src": "tests/designs/motor.v:37.17-37.46"
+     },
+     "connections": {
+      "A": [
+       12
+      ],
+      "B": [
+       13
+      ],
+      "Y": [
+       9
+      ]
+     },
+     "hide_name": 1,
+     "parameters": {
+      "A_SIGNED": "00000000000000000000000000000000",
+      "A_WIDTH": "00000000000000000000000000000001",
+      "B_SIGNED": "00000000000000000000000000000000",
+      "B_WIDTH": "00000000000000000000000000000001",
+      "Y_WIDTH": "00000000000000000000000000000001"
+     },
+     "port_directions": {
+      "A": "input",
+      "B": "input",
+      "Y": "output"
+     },
+     "type": "$logic_or"
+    }
+   },
+   "netnames": {
+    "$0\\state[2:0]": {
+     "attributes": {
+      "src": "tests/designs/motor.v:18.5-34.20"
+     },
+     "bits": [
+      14,
+      15,
+      16
+     ],
+     "hide_name": 1
+    },
+    "$eq$tests/designs/motor.v:37$4_Y": {
+     "attributes": {
+      "src": "tests/designs/motor.v:37.17-37.30"
+     },
+     "bits": [
+      12
+     ],
+     "hide_name": 1
+    },
+    "$eq$tests/designs/motor.v:37$5_Y": {
+     "attributes": {
+      "src": "tests/designs/motor.v:37.34-37.46"
+     },
+     "bits": [
+      13
+     ],
+     "hide_name": 1
+    },
+    "$procmux$13_CMP": {
+     "attributes": {},
+     "bits": [
+      17
+     ],
+     "hide_name": 1
+    },
+    "$procmux$19_CMP": {
+     "attributes": {},
+     "bits": [
+      18
+     ],
+     "hide_name": 1
+    },
+    "$procmux$22_CMP": {
+     "attributes": {},
+     "bits": [
+      19
+     ],
+     "hide_name": 1
+    },
+    "$procmux$25_CMP": {
+     "attributes": {},
+     "bits": [
+      20
+     ],
+     "hide_name": 1
+    },
+    "$procmux$28_CMP": {
+     "attributes": {},
+     "bits": [
+      21
+     ],
+     "hide_name": 1
+    },
+    "FAIL": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/motor.v:15.67-15.71"
+     },
+     "bits": [
+      "0",
+      "0",
+      "1"
+     ],
+     "hide_name": 0
+    },
+    "IDLE": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/motor.v:15.16-15.20"
+     },
+     "bits": [
+      "0",
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "RUN": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/motor.v:15.42-15.45"
+     },
+     "bits": [
+      "0",
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "SLOW": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/motor.v:15.54-15.58"
+     },
+     "bits": [
+      "1",
+      "1",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "SPIN": {
+     "attributes": {
+      "localparam": "00000000000000000000000000000001",
+      "src": "tests/designs/motor.v:15.29-15.33"
+     },
+     "bits": [
+      "1",
+      "0",
+      "0"
+     ],
+     "hide_name": 0
+    },
+    "ack": {
+     "attributes": {
+      "src": "tests/designs/motor.v:10.23-10.26"
+     },
+     "bits": [
+      8
+     ],
+     "hide_name": 0
+    },
+    "alarm": {
+     "attributes": {
+      "src": "tests/designs/motor.v:12.23-12.28"
+     },
+     "bits": [
+      10
+     ],
+     "hide_name": 0
+    },
+    "brake": {
+     "attributes": {
+      "src": "tests/designs/motor.v:13.23-13.28"
+     },
+     "bits": [
+      11
+     ],
+     "hide_name": 0
+    },
+    "clk": {
+     "attributes": {
+      "src": "tests/designs/motor.v:4.23-4.26"
+     },
+     "bits": [
+      2
+     ],
+     "hide_name": 0
+    },
+    "drive": {
+     "attributes": {
+      "src": "tests/designs/motor.v:11.23-11.28"
+     },
+     "bits": [
+      9
+     ],
+     "hide_name": 0
+    },
+    "fault": {
+     "attributes": {
+      "src": "tests/designs/motor.v:7.23-7.28"
+     },
+     "bits": [
+      5
+     ],
+     "hide_name": 0
+    },
+    "go": {
+     "attributes": {
+      "src": "tests/designs/motor.v:8.23-8.25"
+     },
+     "bits": [
+      6
+     ],
+     "hide_name": 0
+    },
+    "ready": {
+     "attributes": {
+      "src": "tests/designs/motor.v:9.23-9.28"
+     },
+     "bits": [
+      7
+     ],
+     "hide_name": 0
+    },
+    "rst": {
+     "attributes": {
+      "src": "tests/designs/motor.v:5.23-5.26"
+     },
+     "bits": [
+      3
+     ],
+     "hide_name": 0
+    },
+    "stop": {
+     "attributes": {
+      "src": "tests/designs/motor.v:6.23-6.27"
+     },
+     "bits": [
+      4
+     ],
+     "hide_name": 0
+    }
+   },
+   "ports": {
+    "ack": {
+     "bits": [
+      8
+     ],
+     "direction": "input"
+    },
+    "alarm": {
+     "bits": [
+      10
+     ],
+     "direction": "output"
+    },
+    "brake": {
+     "bits": [
+      11
+     ],
+     "direction": "output"
+    },
+    "clk": {
+     "bits": [
+      2
+     ],
+     "direction": "input"
+    },
+    "drive": {
+     "bits": [
+      9
+     ],
+     "direction": "output"
+    },
+    "fault": {
+     "bits": [
+      5
+     ],
+     "direction": "input"
+    },
+    "go": {
+     "bits": [
+      6
+     ],
+     "direction": "input"
+    },
+    "ready": {
+     "bits": [
+      7
+     ],
+     "direction": "input"
+    },
+    "rst": {
+     "bits": [
+      3
+     ],
+     "direction": "input"
+    },
+    "stop": {
+     "bits": [
+      4
+     ],
+     "direction": "input"
+    }
+   }
+  }
+ }
+}

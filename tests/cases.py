@@ -108,6 +108,10 @@ CASES = [
     # for --datapath (see the design)
     {"name": "shifter", "file": "shifter.v", "top": "shifter",
      "sv": False, "fsm": "state", "sim": None},
+    {"name": "motor", "file": "motor.v", "top": "motor", "sv": False,
+     "fsm": "state",
+     "sim": {"inputs": {"stop": 1, "fault": 1, "go": 1, "ready": 1, "ack": 1},
+             "reset": ("rst", 0), "outputs": ["drive", "alarm", "brake"]}},
     # the conditions of these two read signals inside the module, so they
     # are not simulated; only their pictures are compared
     {"name": "gcd", "file": "gcd.v", "top": "gcd", "sv": False,

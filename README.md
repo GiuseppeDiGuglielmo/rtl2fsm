@@ -130,6 +130,7 @@ python3 rtl2fsm.py [options] file.v ...
 | `--transfers` | Also writes the registers that are loaded with data, such as `a <= a - b`. |
 | `--datapath` | Writes the [datapath](#datapath) for netlistsvg instead of the state machine. The options for pictures have no effect on it. |
 | `--self-loops` | Also draws the transitions that stay in a state and set no output. |
+| `--no-common` | Draws a transition that every state has once per state, not once as an arrow from "any state". |
 | `--format NAME` | `tikz` (default), `dot` for a Graphviz file, or `mermaid` for a Mermaid state diagram. The three options below are for `tikz` only. |
 | `--layout NAME` | `grid` (default), `circle`, `row`, `column` or `dot`. `grid` places the states so that the edges are short and cross little, and draws every edge as a straight line or one arc. `dot` leaves the placement to Graphviz. |
 | `--styles NAME` | `inline` (default): the output defines the three styles it uses and needs only TikZ. `package`: the output uses the styles of the [register-transfer-level](https://github.com/lukasrumpel/register-transfer-level) LaTeX package. |
@@ -149,6 +150,7 @@ Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzse
 - **Outputs with conditions of their own** are left out. A flag that an input clears in every state would split every transition in two, once with the flag and once without. The script names what it left out, and `--outputs A,B` draws it.
 - **Reset**: a synchronous reset is the arrow into the reset state, not a transition out of every state.
 - **Self-loops** that set no output are left out unless you ask for them.
+- **Transitions that every state has**, such as "on `stop` go to IDLE", are drawn once, as an arrow labelled "any state". Like a reset, this arrow goes before the others: they apply only when its condition is false, and their labels do not repeat that. `--no-common` draws them once per state instead. Machines with fewer than four states are always drawn that way.
 - **Long labels** that do not fit are replaced by a number such as `(1)`, and the full texts are listed below the picture.
 
 The `grid`, `circle`, `row` and `column` layouts write edges such as `(idle) edge node {start} (run)` that are easy to change by hand. The `dot` layout writes fixed coordinates for the states and the curves.
@@ -187,7 +189,6 @@ These are known gaps. Each one has an issue with a description of the problem, w
 - Conditions stop at the ports of a module: a label shows the name of the port, not what drives it in the parent module.
 - [#8](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/8) There is no way to pin a state to a position. In the `column` layout a label can still touch an edge.
 - [#13](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/13) An output with a condition of its own is left out, not drawn with that condition. A register that is loaded with a one-bit signal is drawn as two transitions, one for 0 and one for 1.
-- [#14](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/14) A transition that every state has, such as "on `stop` go to IDLE", is drawn once per state.
 - [#15](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/15) A machine with more than 1024 combinations of state and condition is not drawn. The control state of a processor is such a machine.
 - [#10](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10) The oldest Yosys and Python versions that work are not known.
 
@@ -209,7 +210,7 @@ Help is welcome, from people and from AI coding agents. Pick an issue, say on it
 python3 -m unittest discover tests -v
 ```
 
-The tests compare the TikZ, Graphviz and Mermaid output of nineteen test cases with stored files. Eleven of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
+The tests compare the TikZ, Graphviz and Mermaid output of twenty test cases with stored files. Twelve of them are simulated with Icarus Verilog for every state and input combination, to check the extracted transitions, outputs, registered outputs and register transfers, and the labels that are written from them. Tests whose tools are not installed are skipped; the picture tests need only Python.
 
 For `--datapath` the tests check that every register and output depends on the same signals in the drawing as in the design. They do not check which value the controller chooses. The same check was run on 247 modules of the open-source projects below and on 300 random designs, with no difference.
 

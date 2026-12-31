@@ -155,6 +155,8 @@ def design(seed):
     if not one_process or rng.random() < 0.5:
         body.append("    default: %s %s %s;" % (target, assign, states[0]))
     body.append("  endcase")
+    if rng.random() < 0.5:           # a transition that every state has
+        body += ["  if (%s) begin" % atom()] + leaf("    ") + ["  end"]
     if one_process:
         text += [clocked, "  if (%s) begin" % active,
                  "    state <= %s;" % states[0]]

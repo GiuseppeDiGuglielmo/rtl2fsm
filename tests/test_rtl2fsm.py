@@ -233,6 +233,32 @@ class Pictures(unittest.TestCase):
                                     "%s: %s -> %s runs through %s"
                                     % (case["name"], a, b, name))
 
+    def test_common_transitions(self):
+        """A transition that every state has is drawn once, and the other
+        labels do not repeat its condition."""
+        case = [c for c in cases.CASES if c["name"] == "motor"][0]
+        arguments = ["--json", cases.netlist(case), "--format", "mermaid"]
+        code, out, err = run(*arguments)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(re.findall(r"any_ --> (.*)", out), [
+            "s_idle : stop #amp; !fault", "s_fail : fault"])
+        self.assertEqual(out.count("stop"), 1)
+        self.assertEqual(out.count("fault"), 2)
+        code, out, err = run("--no-common", *arguments)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("any", out)
+        self.assertGreater(out.count("fault"), 8)
+
+    def test_part_of_a_cube(self):
+        def possible(cube):
+            return True
+
+        self.assertEqual(rtl2fsm.without({1: 0}, {1: 1}, possible), [{1: 0}])
+        self.assertEqual(rtl2fsm.without({1: 1}, {1: 1}, possible), [])
+        self.assertEqual(
+            rtl2fsm.without({1: 1}, {2: 1, 3: 0}, possible),
+            [{1: 1, 2: 0}, {1: 1, 2: 1, 3: 1}])
+
     def test_long_labels_are_numbered(self):
         edges = {(0, 1): ["go"], (1, 0): ["a & b & c & d & e"],
                  (1, 2): ["a & b & c & d & e"], (2, 0): ["x", "y"], (0, 2): []}
@@ -609,7 +635,8 @@ def simulate(test, case, design):
     # pictures leave out
     variants = [diagram,
                 rtl2fsm.Diagram(machine, None, True, transfers, True),
-                rtl2fsm.Diagram(machine, None, False, transfers, True)]
+                rtl2fsm.Diagram(machine, None, False, transfers, True),
+                rtl2fsm.Diagram(machine, None, True, transfers, common=False)]
     names = [name for name, _ in diagram.targets]
     test.assertEqual(set(names), set(sim["outputs"]))
     registers = list(diagram.registered)
@@ -650,13 +677,27 @@ def simulate(test, case, design):
         the target and the outputs of the row."""
         env = {n: x for (n, _), x in zip(widths, vector)}
         for variant in variants:
+            where = (diagram.names[state], env)
+            full = {name: value for name, value in row[3].items()
+                    if variant.shown(name, value)}
+            # the arrows from "any state" go before the others
+            first = [arc for arc in variant.common if any(
+                all(leaf(b, env) == v for b, v in cube.items())
+                for cube in arc[2])]
+            if first:
+                target, outputs, _ = first[0]
+                test.assertEqual((len(first), target), (1, row[2]), where)
+                drawn = {name: value for name, value in
+                         variant.moore[state].items()
+                         if variant.shown(name, value)}
+                test.assertEqual({**drawn, **dict(outputs)}, full, where)
+                continue
             mine = [arc for arc in variant.arcs if arc[0] == state]
             match = [arc for arc in mine if arc[3] is not None and any(
                 all(leaf(b, env) == v for b, v in cube.items())
                 for cube in arc[3])]
             if not match:
                 match = [arc for arc in mine if arc[3] is None]
-            where = (diagram.names[state], env)
             test.assertEqual(len(match), 1, where)
             mealy = tuple(
                 (name, row[3][name]) for name in names + registers

@@ -125,6 +125,8 @@ INIT = {"left": ("west", "xshift=-0.6cm", "east"),
         "right": ("east", "xshift=0.6cm", "west"),
         "top": ("north", "yshift=0.6cm", "south"),
         "bottom": ("south", "yshift=-0.6cm", "north")}
+COMPASS = {0: "east", 45: "north east", 90: "north", 135: "north west",
+           180: "west", 225: "south west", 270: "south", 315: "south east"}
 
 
 def warn(text):
@@ -1136,11 +1138,32 @@ def minimise(on, off, possible=lambda cube: True):
     return chosen
 
 
+def meet(a, b, possible):
+    """True if two cubes can be true together."""
+    if any(a.get(k, v) != v for k, v in b.items()):
+        return False
+    return possible({**a, **b})
+
+
+def without(cube, taken, possible):
+    """The part of a cube where another cube is false, as separate cubes."""
+    if not meet(cube, taken, possible):
+        return [cube]
+    parts, rest = [], dict(cube)
+    for bit, value in taken.items():
+        if bit not in rest:
+            part = {**rest, bit: 1 - value}
+            if possible(part):
+                parts.append(part)
+            rest[bit] = value
+    return parts
+
+
 class Diagram:
     """States, labels and edges of one machine, ready to be drawn."""
 
     def __init__(self, machine, wanted=None, self_loops=False,
-                 transfers=False, otherwise=False):
+                 transfers=False, otherwise=False, common=True):
         module = machine.module
         module.stops = set()     # nothing is left from another machine
         self.machine = machine
@@ -1188,19 +1211,25 @@ class Diagram:
                 name: mine[0][name] for name in names
                 if mine and all(r[name] == mine[0][name] for r in mine)}
 
+        # a transition that every state has is drawn once, and goes before
+        # the others: [target, outputs, cubes]
+        self.rows = rows
+        self.common = self.find_common(names) if common else []
+        for _, _, cubes in self.common:
+            for cube in cubes:
+                rows = [(row[0], part) + row[2:] for row in rows
+                        for part in without(row[1], cube, module.possible)]
+
         # the transitions out of a state with the same target and the same
         # outputs become one arc: [source, target, outputs, cubes, drawn].
         # The cubes are None for the arc that is labelled "else".
-        self.rows = rows
         self.arcs = []
         for state in range(len(self.names)):
             groups = {}
             for source, cube, target, values in rows:
                 if source != state:
                     continue
-                mealy = tuple((name, values[name]) for name in names
-                              if name not in self.moore[source] and
-                              self.shown(name, values[name]))
+                mealy = self.mealy(source, values, names)
                 groups.setdefault((target, mealy), []).append(cube)
             blocked = [cube for source, cube in self.nomatch
                        if source == state]
@@ -1225,20 +1254,90 @@ class Diagram:
         for source, target, mealy, cubes, drawn in self.arcs:
             if not drawn:
                 continue
-            if cubes is None:
-                condition = "else"
-            else:
-                for cube in cubes:
-                    self.input_bits.update(cube)
-                condition = self.condition(cubes)
-            outputs = [self.output_text(n, v) for n, v in mealy]
-            text = condition + (" / " + ", ".join(outputs) if outputs
-                                else "")
-            if outputs and len(text.split("\n")[-1]) > 40:
-                # a long label: the outputs go below the condition
-                text = condition + " /\n" + ",\n".join(pack(outputs, 40))
             self.edges.setdefault((source, target), []).extend(
-                text.split("\n"))
+                self.label(cubes, mealy))
+        self.anywhere = {}       # target -> label lines of self.common
+        for target, mealy, cubes in self.common:
+            self.anywhere.setdefault(target, []).extend(
+                self.label(cubes, mealy))
+
+    def mealy(self, state, values, names):
+        """The outputs that are written on a transition out of a state."""
+        return tuple((name, values[name]) for name in names
+                     if name not in self.moore[state] and
+                     self.shown(name, values[name]))
+
+    def find_common(self, names):
+        """The transitions that every state has: [target, outputs, cubes].
+
+        A condition counts if in every state it leads to the same target,
+        and sets the same outputs apart from those that the state shows.
+        It must make at least three edges unnecessary."""
+        possible = self.machine.module.possible
+        states = range(len(self.names))
+        if len(states) < 4:
+            return []
+
+        def outputs(cube, target):
+            """The outputs of a condition that counts, or None."""
+            if not cube or any(meet(cube, other, possible)
+                               for _, other in self.nomatch):
+                return None
+            hits = [row for row in self.rows if meet(cube, row[1], possible)]
+            if ({row[0] for row in hits} != set(states) or
+                    any(row[2] != target for row in hits)):
+                return None
+            found = {}
+            for source, _, _, values in hits:
+                found.update(self.mealy(source, values, names))
+            if any(values[name] != value for _, _, _, values in hits
+                   for name, value in found.items()):
+                return None
+            return tuple((n, found[n]) for n in names if n in found)
+
+        common = []
+        for target in states:
+            tried = []
+            for source in states:
+                on = [r[1] for r in self.rows
+                      if r[0] == source and r[2] == target]
+                off = [r[1] for r in self.rows
+                       if r[0] == source and r[2] != target]
+                off += [cube for state, cube in self.nomatch
+                        if state == source]
+                for cube in minimise(on, off, possible) if on else []:
+                    if cube in tried or outputs(cube, target) is None:
+                        continue
+                    tried.append(cube)
+                    for bit in sorted(cube):     # as general as possible
+                        wide = {k: v for k, v in cube.items() if k != bit}
+                        if outputs(wide, target) is not None:
+                            cube = wide
+                    mealy = outputs(cube, target)
+                    same = [c for c in common if c[:2] == [target, mealy]]
+                    if any(meet(cube, other, possible) for c in common
+                           if c not in same for other in c[2]):
+                        continue
+                    if not same:
+                        common.append([target, mealy, [cube]])
+                    elif cube not in same[0][2]:
+                        same[0][2].append(cube)
+        return common
+
+    def label(self, cubes, mealy):
+        """The lines of a label; the cubes are None for "else"."""
+        if cubes is None:
+            condition = "else"
+        else:
+            for cube in cubes:
+                self.input_bits.update(cube)
+            condition = self.condition(cubes)
+        outputs = [self.output_text(n, v) for n, v in mealy]
+        text = condition + (" / " + ", ".join(outputs) if outputs else "")
+        if outputs and len(text.split("\n")[-1]) > 40:
+            # a long label: the outputs go below the condition
+            text = condition + " /\n" + ",\n".join(pack(outputs, 40))
+        return text.split("\n")
 
     def condition(self, cubes):
         """Text of a sum of products, with one product per line if it is
@@ -2144,6 +2243,13 @@ def write_dot(diagram, source_name):
             out.append("\t%s -> %s%s;" % (
                 nodes[edge[0]], nodes[edge[1]],
                 ' [label="%s"]' % label if label else ""))
+    if diagram.anywhere:
+        out.append("\tany_ [label=\"any state\", shape=plaintext, "
+                   "style=\"\"];")
+    for target, lines in sorted(diagram.anywhere.items()):
+        out.append("\tany_ -> %s [label=\"%s\"];" % (
+            nodes[target], "\\n".join(dot_text(line)[1:-1]
+                                      for line in lines)))
     out.append("}")
     return "\n".join(out)
 
@@ -2180,6 +2286,11 @@ def write_mermaid(diagram, source_name):
             label = mermaid_text(" ".join(parts))
             out.append("\t%s --> %s%s" % (nodes[edge[0]], nodes[edge[1]],
                                           " : " + label if label else ""))
+    if diagram.anywhere:
+        out.append("\tany_ : any state")
+    for target, lines in sorted(diagram.anywhere.items()):
+        out.append("\tany_ --> %s : %s" % (
+            nodes[target], mermaid_text(" ".join(lines))))
     return "\n".join(out)
 
 
@@ -2262,9 +2373,11 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
     # half of the size that counts between two states of a row or a column
     radius = dict.fromkeys(order, (
         shape.height if layout == "column" else shape.width) / 2)
-    texts, listed = diagram.edges, []
+    texts, listed = {**diagram.edges, **{
+        (None, target): lines
+        for target, lines in diagram.anywhere.items()}}, []
     if numbered:
-        texts, listed = number_labels(diagram.edges)
+        texts, listed = number_labels(texts)
 
     routes = places = None
     if layout == "auto":
@@ -2279,7 +2392,7 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
             cells = place_grid(diagram, shape)
     if layout == "grid":
         widths = sorted(text_box(texts[edge], 0.14, 0.3)[0]
-                        for edge in texts if edge[0] != edge[1] and
+                        for edge in diagram.edges if edge[0] != edge[1] and
                         texts[edge]) or [0]
         across = shape.width + max(GAP[0], min(
             widths[len(widths) * 3 // 4], 3.2))
@@ -2373,6 +2486,38 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
                                 positions[source][1] + reach * dy), 0.45))
         labels.boxes.append(box)
 
+    # the arrows of the transitions that every state has: into a side or a
+    # corner of the target, where they overlap least
+    entries = {}
+    for target in diagram.anywhere:
+        lines = texts[None, target]
+        lines = (["any state: " + lines[0]] if len(lines) == 1 else
+                 ["any state:"] + lines)
+        best = None
+        for angle in (90, 180, 0, 270, 135, 45, 225, 315):
+            dx, dy = (round(1.4 * v) for v in unit(angle))
+            x, y = positions[target]
+            tip = x + dx * shape.width / 2, y + dy * shape.height / 2
+            scale = 0.6 if angle % 90 == 0 else 0.45
+            tail = tip[0] + scale * dx, tip[1] + scale * dy
+            size = text_box(lines, 0.14, 0.3)
+            box = (tail[0] + (dx - 1) * size[0] / 2,
+                   tail[1] + (dy - 1) * size[1] / 2,
+                   tail[0] + (dx + 1) * size[0] / 2,
+                   tail[1] + (dy + 1) * size[1] / 2)
+            middle = (tip[0] + tail[0]) / 2, (tip[1] + tail[1]) / 2
+            arrow = (min(middle[0], tail[0]) - 0.05,
+                     min(middle[1], tail[1]) - 0.05,
+                     max(middle[0], tail[0]) + 0.05,
+                     max(middle[1], tail[1]) + 0.05)
+            cost = (labels.penalty(box, None) + labels.penalty(arrow, None))
+            if best is None or cost < best[0]:
+                best = cost, angle, tail, (box, arrow)
+        cost, angle, tail, boxes = best
+        labels.cost += cost
+        labels.boxes.extend(boxes)
+        entries[target] = angle, tail, lines
+
     inputs = sorted({plain(module.literal(b)[0]) for b in diagram.input_bits})
     outputs = [name for name, _ in diagram.targets] + list(diagram.registered)
     out = header(diagram, source_name, "%")
@@ -2413,6 +2558,13 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
         out.append("\t\\draw[fsm_init] ([%s]%s.%s)%s -- (%s.%s);" % (
             shift, nodes[machine.reset], anchor, text, nodes[machine.reset],
             anchor))
+
+    for target, (angle, tail, lines) in entries.items():
+        out.append("\t\\draw[%s] (%s,%s) node[anchor=%s] {%s} -- (%s.%s);" % (
+            edge_style, coordinate(tail[0]), coordinate(tail[1]),
+            COMPASS[(angle + 180) % 360],
+            r"\\".join(tex(line) for line in lines), nodes[target],
+            COMPASS[angle]))
 
     if diagram.edges and routes is not None:
         def at(point):
@@ -2914,6 +3066,10 @@ def main():
     parser.add_argument("--self-loops", action="store_true",
                         help="draw the transitions that stay in a state and "
                              "set no output")
+    parser.add_argument("--no-common", dest="common", action="store_false",
+                        help="draw a transition that every state has once "
+                             "for each state, and not once as an arrow from "
+                             "'any state'")
     parser.add_argument("--layout", default="auto",
                         choices=["auto", "grid", "circle", "row", "column",
                                  "dot"],
@@ -3039,7 +3195,8 @@ def main():
         machine.find_sync_reset()
         try:
             diagram = Diagram(machine, wanted, args.self_loops,
-                              args.transfers, args.otherwise)
+                              args.transfers, args.otherwise,
+                              args.common)
         except Skip as reason:
             warn("cannot draw '%s' of module '%s': %s" % (
                 machine.name, module_name(machine.module.name), reason))
