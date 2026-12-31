@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.6.0
 
 - `--datapath` writes the registers, multiplexers and operators around the controller as a netlist that [netlistsvg](https://github.com/nturley/netlistsvg) draws.
 
