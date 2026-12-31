@@ -17,6 +17,8 @@ tool they need is not installed:
 Set the environment variable YOSYS to use a Yosys that is not on the PATH.
 """
 
+import contextlib
+import io
 import itertools
 import json
 import math
@@ -185,54 +187,116 @@ class Pictures(unittest.TestCase):
                     with open(cases.expected(case, layout)) as handle:
                         self.assertEqual(out, handle.read())
 
+    def check_grid(self, design, text):
+        """The states of a picture do not touch, every edge is a line or one
+        arc, and no edge runs through another state. Returns the places of
+        the states."""
+        number = r"(-?[\d.]+)"
+        size = re.search("minimum width=%scm, minimum height=%scm"
+                         % (number, number), text)
+        width, height = map(float, size.groups())
+        at = {name: (float(x), float(y)) for name, x, y in re.findall(
+            r"\\node\[fsm_state\] \((\w+)\) at \(%s,%s\)"
+            % (number, number), text)}
+        for a, b in itertools.combinations(at.values(), 2):
+            self.assertTrue(abs(a[0] - b[0]) > width + 0.5 or
+                            abs(a[1] - b[1]) > height + 0.5)
+        self.assertNotIn("controls", text)
+        bends = {}
+        for a, options, b in re.findall(
+                r"^\t\((\w+)\) edge(\[.*?\])? .*\((\w+)\);?$",
+                text, re.M):
+            if a == b:
+                continue
+            turn = re.search(r"bend (left|right)=(\d+)", options)
+            angle = int(turn.group(2)) if turn else 0
+            if turn and turn.group(1) == "right":
+                angle = -angle
+            bends[a, b] = angle
+            if (b, a) in bends:     # not on each other
+                self.assertGreaterEqual(angle + bends[b, a], 30)
+            (x1, y1), (x2, y2) = at[a], at[b]
+            # the highest point of the arc is at tan(angle / 2) / 2
+            # of its length; a parabola is close enough
+            top = math.tan(math.radians(angle) / 2) / 2
+            for i in range(1, 50):
+                t = i / 50
+                h = 4 * t * (1 - t) * top
+                x = x1 + t * (x2 - x1) - h * (y2 - y1)
+                y = y1 + t * (y2 - y1) + h * (x2 - x1)
+                for name, (cx, cy) in at.items():
+                    if name not in (a, b):
+                        self.assertFalse(
+                            abs(x - cx) < width / 2 and
+                            abs(y - cy) < height / 2,
+                            "%s: %s -> %s runs through %s"
+                            % (design, a, b, name))
+        return at
+
     def test_grid(self):
         """In the grid layout, read back from the TikZ text, the states do
         not touch, every edge is a line or one arc, and no edge runs through
         another state."""
-        number = r"(-?[\d.]+)"
         for case in cases.CASES:
             with open(cases.expected(case, "grid")) as handle:
-                pictures = handle.read().split(r"\begin{tikzpicture}")[1:]
-            for text in pictures:
-                size = re.search("minimum width=%scm, minimum height=%scm"
-                                 % (number, number), text)
-                width, height = map(float, size.groups())
-                at = {name: (float(x), float(y)) for name, x, y in re.findall(
-                    r"\\node\[fsm_state\] \((\w+)\) at \(%s,%s\)"
-                    % (number, number), text)}
-                for a, b in itertools.combinations(at.values(), 2):
-                    self.assertTrue(abs(a[0] - b[0]) > width + 0.5 or
-                                    abs(a[1] - b[1]) > height + 0.5)
-                self.assertNotIn("controls", text)
-                bends = {}
-                for a, options, b in re.findall(
-                        r"^\t\((\w+)\) edge(\[.*?\])? .*\((\w+)\);?$",
-                        text, re.M):
-                    if a == b:
-                        continue
-                    turn = re.search(r"bend (left|right)=(\d+)", options)
-                    angle = int(turn.group(2)) if turn else 0
-                    if turn and turn.group(1) == "right":
-                        angle = -angle
-                    bends[a, b] = angle
-                    if (b, a) in bends:     # not on each other
-                        self.assertGreaterEqual(angle + bends[b, a], 30)
-                    (x1, y1), (x2, y2) = at[a], at[b]
-                    # the highest point of the arc is at tan(angle / 2) / 2
-                    # of its length; a parabola is close enough
-                    top = math.tan(math.radians(angle) / 2) / 2
-                    for i in range(1, 50):
-                        t = i / 50
-                        h = 4 * t * (1 - t) * top
-                        x = x1 + t * (x2 - x1) - h * (y2 - y1)
-                        y = y1 + t * (y2 - y1) + h * (x2 - x1)
-                        for name, (cx, cy) in at.items():
-                            if name not in (a, b):
-                                self.assertFalse(
-                                    abs(x - cx) < width / 2 and
-                                    abs(y - cy) < height / 2,
-                                    "%s: %s -> %s runs through %s"
-                                    % (case["name"], a, b, name))
+                for text in handle.read().split(r"\begin{tikzpicture}")[1:]:
+                    self.check_grid(case["name"], text)
+
+    def test_place(self):
+        """States given with --place are exactly there, the others keep clear
+        of them, and no label overlaps anything."""
+        rng = random.Random(4)
+        draw_once, costs = rtl2fsm.draw_once, []
+
+        def drawn(*args):
+            text, cost = draw_once(*args)
+            costs.append(cost)
+            return text, cost
+
+        for case in cases.CASES:
+            with open(cases.expected(case, "grid")) as handle:
+                names = re.findall(r"\\node\[fsm_state\] \(\w+\) at "
+                                   r"\(.*?\) \{((?:\w|\\_)+)",
+                                   handle.read().split(r"\end{tikz")[0])
+            some = rng.sample([name.replace("\\_", "_") for name in names],
+                              min(3, len(names) - 1))
+            places = dict(zip(some, rng.sample(
+                [(0, 0), (6.5, -1), (0.4, -4), (7, -8.25), (-6, 3)], 3)))
+            options = ["%s=%g,%g" % (name, x, y)
+                       for name, (x, y) in places.items()]
+            output = io.StringIO()
+            costs.clear()
+            with self.subTest(design=case["name"], place=options), \
+                    mock.patch.object(rtl2fsm, "draw_once", drawn), \
+                    mock.patch.object(rtl2fsm, "warn"), \
+                    mock.patch.object(sys, "argv", [
+                        SCRIPT, "--json", cases.netlist(case), "--fsm",
+                        case["fsm"], *case.get("options", []),
+                        "--place", *options]), \
+                    contextlib.redirect_stdout(output):
+                rtl2fsm.main()
+                at = self.check_grid(case["name"], output.getvalue())
+                self.assertEqual({name: at[name.lower().replace("_", "")]
+                                  for name in places}, places)
+                self.assertEqual(costs[-1], 0)
+
+    def test_bad_places(self):
+        netlist = cases.netlist(cases.CASES[0])
+        for options, message in (
+                (["IDLE=0"], "'IDLE=0' is not STATE=X,Y"),
+                (["IDLE=0,0", "ctrl.v"], "'ctrl.v' is not STATE=X,Y"),
+                (["IDLE=0,-900"], "'IDLE=0,-900' is more than 100 cm away"),
+                (["IDLE=0,0", "IDLE=3,0"], "names a state more than once"),
+                (["IDLE=0,0", "NOPE=3,0"], "no state named 'NOPE'"),
+                (["IDLE=0,0", "--layout", "row"], "needs the grid layout")):
+            with self.subTest(options=options):
+                code, out, err = run("--json", netlist, "--place", *options)
+                self.assertNotEqual(code, 0)
+                self.assertIn(message, err)
+        code, out, err = run("--json", netlist, "--place", "IDLE=0,0",
+                             "DONE=1,0.5")
+        self.assertEqual(code, 0, err)
+        self.assertIn("overlap; a state of this machine is 1.5 cm wide", err)
 
     def test_common_transitions(self):
         """A transition that every state has is drawn once, and the other

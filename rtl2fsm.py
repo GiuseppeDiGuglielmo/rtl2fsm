@@ -2058,6 +2058,8 @@ class Diagram:
 # TeX cannot work out where an edge meets the box of a state if the states are
 # more than about 36 cm apart: longer edges are written with all their points
 LONG_EDGE = 30
+# the limit for --place: a picture 500 cm wide is too large for TeX
+FARTHEST = 100
 
 
 def place(diagram, layout, radius, texts):
@@ -2257,9 +2259,10 @@ def line_hits_box(a, b, box):
 GAP = (1.4, 1.7)
 
 
-def place_grid(diagram, shape):
+def place_grid(diagram, shape, pinned={}):
     """state -> (column, row): the cells of a grid where the edges are short,
-    cross little, do not run through other states, and lead downwards.
+    cross little, do not run through other states, and lead downwards. The
+    pinned states stay where they are, also between the cells.
 
     Pairs of cells are swapped at random, and a swap that makes the picture
     worse is kept less and less often (simulated annealing). The numbers are
@@ -2270,10 +2273,27 @@ def place_grid(diagram, shape):
                     for edge in diagram.edges if edge[0] != edge[1]})
     pairs = list(itertools.combinations(edges, 2))
     columns = max(2, math.ceil(math.sqrt(len(order))))
+    free = [state for state in order if state not in pinned]
+    if not free:
+        return dict(pinned)
     if len(order) == 1:
         return {order[0]: (0, 0)}
     rows = math.ceil(len(order) / columns) + 1
-    cells = [(x, y) for y in range(rows) for x in range(columns)]
+    # the grid reaches as far as the pinned states, and has more rows if
+    # these leave too few cells
+    xs, ys = zip((0, 0), *pinned.values())
+    left, top = math.floor(min(xs)), math.floor(min(ys))
+    right = max(left + columns - 1, math.ceil(max(xs)))
+    bottom = max(top + rows - 1, math.ceil(max(ys)))
+    near = ((shape.width + 0.8) / (shape.width + GAP[0]),
+            (shape.height + 0.8) / (shape.height + GAP[1]))
+    cells = []
+    for y in itertools.count(top):
+        if y > bottom and len(cells) >= len(free) + columns:
+            break
+        cells += [(x, y) for x in range(left, right + 1)
+                  if all(abs(x - p) >= near[0] or abs(y - q) >= near[1]
+                         for p, q in pinned.values())]
     # the box of a state in cells, when the columns and rows are closest
     wide = (shape.width / 2 + 0.12) / (shape.width + GAP[0])
     high = (shape.height / 2 + 0.12) / (shape.height + GAP[1])
@@ -2288,8 +2308,8 @@ def place_grid(diagram, shape):
         return known[key]
 
     def cost(slots):
-        at = {state: cells[i] for i, state in enumerate(slots)
-              if state is not None}
+        at = {**pinned, **{state: cells[i] for i, state in enumerate(slots)
+                           if state is not None}}
         # the first state is at the top: there is room for the reset arrow
         total = 10 * at[order[0]][1]
         for a, b in edges:
@@ -2302,14 +2322,17 @@ def place_grid(diagram, shape):
             crossing(at[a], at[b], at[c], at[d]) for (a, b), (c, d) in pairs)
 
     steps = min(2500, 1500000 // (len(pairs) + len(edges) * len(order) + 1))
+    # most of the cells between states that are far apart are empty, and
+    # swapping two empty cells does nothing
+    tries = steps * min(20, max(1, len(cells) // (rows * columns)))
     best = None
     for seed in range(3):
         draw_number = random.Random(seed).random
-        slots = order + [None] * (len(cells) - len(order))
+        slots = free + [None] * (len(cells) - len(free))
         now, heat = cost(slots), 3.0
-        for _ in range(steps):
-            best = min(best or (now, slots[:]), (now, slots[:]),
-                       key=lambda entry: entry[0])
+        for _ in range(tries):
+            if best is None or now < best[0]:
+                best = now, slots[:]
             i, j = (int(draw_number() * len(slots)) for _ in range(2))
             if slots[i] == slots[j]:
                 continue
@@ -2320,8 +2343,8 @@ def place_grid(diagram, shape):
             else:
                 slots[i], slots[j] = slots[j], slots[i]
             heat *= 0.01 ** (1 / steps)
-    return {state: cells[i] for i, state in enumerate(best[1])
-            if state is not None}
+    return {**pinned, **{state: cells[i] for i, state in enumerate(best[1])
+                         if state is not None}}
 
 
 def grid_bends(edges, positions, shape):
@@ -2644,19 +2667,27 @@ def node_names(names):
     return result
 
 
-def draw(diagram, layout, source_name, inline=True):
+def draw(diagram, layout, source_name, inline=True, pinned={}):
     """The TikZ picture of a machine. If labels overlap something, the
-    states are moved apart. If that does not help, the long labels are
-    numbered and listed below the picture."""
+    states are moved apart, except the pinned ones, which have a place from
+    the user. If that does not help, the long labels are numbered and listed
+    below the picture."""
     best, found = None, {}
+    shape = Shape(diagram)
+    for a, b in itertools.combinations(pinned, 2):
+        if boxes_overlap(shape.box(pinned[a]), shape.box(pinned[b])):
+            warn("--place: '%s' and '%s' overlap; a state of this machine is "
+                 "%s cm wide and %s cm high" % (
+                     diagram.names[a], diagram.names[b],
+                     coordinate(shape.width), coordinate(shape.height)))
     cells = None
-    if layout in ("auto", "grid"):
-        cells = place_grid(diagram, Shape(diagram))
+    if layout in ("auto", "grid") and not pinned:
+        cells = place_grid(diagram, shape)
     for numbered, sizes in ((False, (1, 1.15, 1.3, 1.5)),
                             (True, (1, 1.2, 1.4, 1.7, 2))):
         for grow in sizes:
             text, cost = draw_once(diagram, layout, source_name, inline,
-                                   grow, numbered, cells, found)
+                                   grow, numbered, cells, found, pinned)
             if not cost:
                 return text
             if best is None or cost < best[0]:
@@ -2679,7 +2710,7 @@ def number_labels(edges):
 
 
 def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
-              found):
+              found, pinned):
     machine = diagram.machine
     nodes = node_names(diagram.names)
     module = machine.module
@@ -2719,9 +2750,14 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
                         texts[edge]) or [0]
         across = shape.width + max(GAP[0], min(
             widths[len(widths) * 3 // 4], 3.2))
-        positions = {state: (grow * across * x,
-                             -grow * (shape.height + GAP[1]) * y)
+        across, down = grow * across, -grow * (shape.height + GAP[1])
+        if pinned:
+            cells = place_grid(diagram, shape, {
+                state: (x / across, y / down)
+                for state, (x, y) in pinned.items()})
+        positions = {state: (across * x, down * y)
                      for state, (x, y) in cells.items()}
+        positions.update(pinned)
     elif routes is None:
         positions = {state: (grow * x, grow * y) for state, (x, y) in
                      place(diagram, layout, radius, texts).items()}
@@ -2733,7 +2769,7 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
     bends = {}
     if layout == "grid":
         # a larger picture only gives the edges more room, so bends that are
-        # clear of all states stay good
+        # clear of all states stay good, unless a state is pinned
         edges = [e for e in diagram.edges if e[0] != e[1]]
         bends = found.get(numbered) or grid_bends(edges, positions, shape)
         through = 0
@@ -2745,7 +2781,7 @@ def draw_once(diagram, layout, source_name, inline, grow, numbered, cells,
                     for p, q in zip(points[::3], points[3::3]))
                 for state in order if state not in edge)
         labels.cost += 10 * through
-        if not through:
+        if not through and not pinned:
             found[numbered] = bends
     else:
         # the size that lies across the edges
@@ -3366,6 +3402,19 @@ def write(name, text):
         sys.stdout.write(text)
 
 
+def place_option(text):
+    """(state, (x, y)) from the text STATE=X,Y of --place."""
+    found = re.fullmatch(r"(.+)=(-?\d*\.?\d+),(-?\d*\.?\d+)", text)
+    if not found:
+        raise argparse.ArgumentTypeError(
+            "'%s' is not STATE=X,Y, such as IDLE=0,0 or DONE=3,-2.5" % text)
+    x, y = float(found.group(2)), float(found.group(3))
+    if max(abs(x), abs(y)) > FARTHEST:
+        raise argparse.ArgumentTypeError(
+            "'%s' is more than %d cm away" % (text, FARTHEST))
+    return found.group(1), (x, y)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Draw the state machines of a Verilog design as TikZ "
@@ -3423,12 +3472,18 @@ def main():
                         help="placement of the states. dot uses Graphviz for "
                              "the states and the routes of the edges. "
                              "Default: grid")
+    parser.add_argument("--place", metavar="STATE=X,Y", nargs="+",
+                        action="extend", default=[], type=place_option,
+                        help="put these states at these places, in "
+                             "centimetres to the right and up, and the "
+                             "others around them. Only for the grid layout. "
+                             "Verilog files go before this option")
     parser.add_argument("--format", default="tikz",
                         choices=["tikz", "dot", "mermaid"],
                         help="tikz (default): TikZ pictures for LaTeX. dot: "
                              "Graphviz digraphs. mermaid: Mermaid state "
-                             "diagrams. --layout, --styles and --standalone "
-                             "are for tikz only")
+                             "diagrams. --layout, --place, --styles and "
+                             "--standalone are for tikz only")
     parser.add_argument("--version", action="version",
                         version="rtl2fsm " + __version__)
     parser.add_argument("--styles", default="inline",
@@ -3444,6 +3499,11 @@ def main():
     parser.add_argument("-o", "--output", metavar="FILE",
                         help="output file (default: standard output)")
     args = parser.parse_args()
+    if args.place and args.layout not in ("auto", "grid"):
+        parser.error("--place needs the grid layout")
+    places = dict(args.place)
+    if len(places) < len(args.place):
+        parser.error("--place names a state more than once")
 
     if args.json:
         if args.state or args.strict:
@@ -3527,6 +3587,12 @@ def main():
                                       indent=1) + "\n")
         return
 
+    names = [name for m in machines for name in m.state_names()]
+    for name in places:
+        if name not in names:
+            fail("--place: no state named '%s' (the states are %s)" % (
+                name, ", ".join(dict.fromkeys(names))))
+
     wanted = None
     if args.outputs is not None:
         wanted = [name.strip() for name in args.outputs.split(",")
@@ -3553,7 +3619,10 @@ def main():
         elif args.format == "mermaid":
             pictures.append(write_mermaid(diagram, source_name))
         else:
-            pictures.append(draw(diagram, args.layout, source_name, inline))
+            pictures.append(draw(
+                diagram, args.layout, source_name, inline,
+                {state: places[name] for state, name in
+                 enumerate(diagram.names) if name in places}))
     if not pictures:
         sys.exit(1)
     text = "\n\n".join(pictures) + "\n"
