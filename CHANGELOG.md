@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.7.0
 
 - States are drawn as boxes of one size in place of circles of different sizes.
 - The new layout `grid` is the default. It draws every edge as a straight line or one arc and does not need Graphviz. `--layout circle` and `--layout dot` still place the states as before.
