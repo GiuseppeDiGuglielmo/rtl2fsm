@@ -58,6 +58,43 @@ def design_path(name):
     return os.path.join(cases.DESIGNS, name)
 
 
+class VHDL(unittest.TestCase):
+    def test_read(self):
+        for top, entity in [(None, ""), ("Other", " other")]:
+            with mock.patch("rtl2fsm.yosys_once",
+                            return_value=({}, "", "")) as once:
+                rtl2fsm.run_yosys([design_path("pulse.vhd")], top, False,
+                                  sys.executable)
+            command, script, sources = once.call_args.args
+            self.assertEqual(command[-2:], ["-m", "ghdl"])
+            self.assertEqual(sources, {"0.vhd": design_path("pulse.vhd")})
+            self.assertTrue(script.startswith("ghdl 0.vhd -e" + entity + ";"))
+
+    def test_picture(self):
+        netlist = os.path.join(cases.NETLISTS, "pulse.json")
+        code, out, err = run("--json", netlist)
+        self.assertEqual(code, 0, err)
+        self.assertIn(r"{S2\\\scriptsize done}", out)
+        self.assertIn("(s0) edge node {start} (s1)", out)
+        self.assertIn("(s1) edge (s2)", out)
+        self.assertIn("(s2) edge (s0)", out)
+
+    def test_mixed(self):
+        for files, sv in [(["pulse.vhd", "ctrl.v"], False),
+                          (["pulse.vhd"], True)]:
+            with self.assertRaisesRegex(SystemExit, "VHDL"):
+                rtl2fsm.run_yosys(list(map(design_path, files)), None, sv,
+                                  sys.executable)
+
+    def test_missing_plugin(self):
+        error = "ERROR: Can't load module `./ghdl'"
+        with mock.patch("subprocess.run") as call:
+            call.return_value.stderr = error
+            with self.assertRaisesRegex(SystemExit, "ghdl-yosys-plugin"):
+                rtl2fsm.run_yosys([design_path("pulse.vhd")], None, False,
+                                  sys.executable)
+
+
 class MergeCubes(unittest.TestCase):
     def test_keeps_the_function(self):
         """Merged cubes cover the same input combinations as before."""

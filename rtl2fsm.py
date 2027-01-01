@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the state machines of a Verilog design as TikZ pictures.
+"""Draw the state machines of a Verilog or VHDL design as TikZ pictures.
 
 The script runs Yosys to find and extract the state machines of a design and
 writes one tikzpicture per machine. With --datapath it writes the registers
@@ -162,7 +162,7 @@ class YosysError(Exception):
     pass
 
 
-def yosys_script(files, top, sv, states):
+def yosys_script(read, top, states):
     force = []
     for state in states:
         chosen = "w:" + state
@@ -175,9 +175,7 @@ def yosys_script(files, top, sv, states):
     # Yosys runs in a temporary folder and the logs have plain names: older
     # versions of "tee" do not take a quoted file name
     return "; ".join(
-        ["read_verilog -pwires %s%s" % (
-            "-sv " if sv else "",
-            " ".join('"%s"' % os.path.abspath(name) for name in files)),
+        [read,
          "hierarchy " + ("-top " + top if top else "-auto-top"),
          PREPARE,
          "tee -o detect.log " + DETECT] + force +
@@ -185,13 +183,21 @@ def yosys_script(files, top, sv, states):
          "write_json design.json"])
 
 
-def yosys_once(exe, script):
+def yosys_once(command, script, sources):
     """(netlist, log of fsm_detect, log of fsm_extract)."""
     with tempfile.TemporaryDirectory() as tmp:
-        run = subprocess.run([exe, "-q", "-p", script], capture_output=True,
-                             text=True, cwd=tmp)
+        for name, source in sources.items():
+            try:
+                shutil.copyfile(source, os.path.join(tmp, name))
+            except OSError as error:
+                raise YosysError(str(error)) from error
+        run = subprocess.run(command + ["-q", "-p", script],
+                             capture_output=True, text=True, cwd=tmp)
         if run.returncode != 0:
-            raise YosysError((run.stderr or run.stdout).strip())
+            message = (run.stderr or run.stdout).strip()
+            if sources and "Can't load module" in message:
+                message = "install ghdl-yosys-plugin for VHDL\n" + message
+            raise YosysError(message)
         with open(os.path.join(tmp, "design.json")) as handle:
             design = json.load(handle)
         logs = []
@@ -242,13 +248,33 @@ def run_yosys(files, top, sv, yosys, states=(), strict=False):
     for name in files:
         if not os.path.isfile(name):
             fail("no such file: " + name)
+    command = [exe]
+    sources = {}
+    vhdl = [str(name).lower().endswith((".vhd", ".vhdl")) for name in files]
+    if any(vhdl):
+        if sv or not all(vhdl):
+            fail("cannot mix VHDL and Verilog inputs or use --sv with VHDL")
+        if top:
+            if not re.fullmatch(r"[a-zA-Z]\w*", top):
+                fail("give the VHDL entity name with --top")
+            top = top.lower()
+        # GHDL takes the quotes around a path literally. Give the files
+        # simple names in the temporary folder, in analysis order.
+        sources = {"%d.vhd" % i: name for i, name in enumerate(files)}
+        command += ["-m", "ghdl"]
+        read = "ghdl %s -e" % " ".join(sources)
+        if top:
+            read += " " + top
+    else:
+        paths = " ".join('"%s"' % os.path.abspath(name) for name in files)
+        read = "read_verilog -pwires %s%s" % ("-sv " if sv else "", paths)
     states = list(states)
     for state in states:
         if not re.match(r"^(\w+\.)?\w+$", state):
             fail("--state takes NAME or MODULE.NAME, not '%s'" % state)
     try:
         design, detect, extract = yosys_once(
-            exe, yosys_script(files, top, sv, states))
+            command, yosys_script(read, top, states), sources)
     except YosysError as error:
         fail("Yosys failed:\n%s" % error)
 
@@ -284,8 +310,8 @@ def run_yosys(files, top, sv, yosys, states=(), strict=False):
         # one is tried alone, and the ones that work are taken
         def attempt(extra):
             try:
-                return yosys_once(exe, yosys_script(files, top, sv,
-                                                    states + extra))[0]
+                script = yosys_script(read, top, states + extra)
+                return yosys_once(command, script, sources)[0]
             except YosysError:
                 return None
 
@@ -3417,11 +3443,12 @@ def place_option(text):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Draw the state machines of a Verilog design as TikZ "
-                    "pictures.",
+        description="Draw the state machines of a Verilog or VHDL design "
+                    "as TikZ pictures.",
         epilog="Yosys passes: read_verilog -pwires; hierarchy; " + PASSES +
                "; write_json")
-    parser.add_argument("files", nargs="*", help="Verilog source files")
+    parser.add_argument("files", nargs="*",
+                        help="Verilog or VHDL (.vhd, .vhdl) source files")
     parser.add_argument("--json", metavar="FILE",
                         help="read a Yosys JSON netlist and do not run Yosys")
     parser.add_argument("--top", metavar="MODULE", help="top module")
@@ -3477,7 +3504,7 @@ def main():
                         help="put these states at these places, in "
                              "centimetres to the right and up, and the "
                              "others around them. Only for the grid layout. "
-                             "Verilog files go before this option")
+                             "source files go before this option")
     parser.add_argument("--format", default="tikz",
                         choices=["tikz", "dot", "mermaid"],
                         help="tikz (default): TikZ pictures for LaTeX. dot: "
@@ -3507,7 +3534,7 @@ def main():
 
     if args.json:
         if args.state or args.strict:
-            parser.error("--state and --strict need the Verilog files, not "
+            parser.error("--state and --strict need the source files, not "
                          "--json")
         try:
             with open(args.json) as handle:
@@ -3522,7 +3549,7 @@ def main():
                            args.state, args.strict)
         source_name = ", ".join(os.path.basename(f) for f in args.files)
     else:
-        parser.error("give Verilog files or --json")
+        parser.error("give source files or --json")
 
     machines = []
     paths = instance_paths(design)

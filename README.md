@@ -1,6 +1,7 @@
 # rtl2fsm
 
-Draws the state machines of a Verilog or SystemVerilog design as TikZ pictures for LaTeX, or as Graphviz or Mermaid diagrams.
+Draws the state machines of a Verilog, SystemVerilog or VHDL design
+as TikZ pictures for LaTeX, or as Graphviz or Mermaid diagrams.
 
 It runs [Yosys](https://github.com/YosysHQ/yosys) to find and extract the state machines, then writes one diagram per machine: named states, transitions labelled with their conditions, and Moore and Mealy outputs. The TikZ output is ordinary code that you can paste into a paper or a slide and edit by hand.
 
@@ -141,6 +142,23 @@ python3 rtl2fsm.py [options] file.v ...
 
 Without `--standalone` the output starts with the `\usetikzlibrary` and `\tikzset` lines that the pictures need. Put them in your preamble once.
 
+### VHDL
+
+Install [ghdl-yosys-plugin](https://github.com/ghdl/ghdl-yosys-plugin)
+for the Yosys executable you use. For example, run
+
+```
+python3 rtl2fsm.py tests/designs/pulse.vhd --list
+```
+
+Give the `.vhd` or `.vhdl` files in analysis order. GHDL finds the top
+entity if there is only one candidate. Use `--top NAME` to choose one.
+Do not mix VHDL and Verilog files or use `--sv` with VHDL.
+
+With GHDL 7.0.0-dev and Yosys 0.66 the netlist of this example keeps the
+register name `state` but loses the enumeration literals. The picture shows
+`S0`, `S1` and `S2` for `idle`, `busy` and `finish`.
+
 ## What the picture shows
 
 - **States** have the name of the parameter or enum value that holds their code, or `S<code>` if there is none.
@@ -197,7 +215,6 @@ python3 rtl2fsm.py tests/designs/port_state.v --state state
 These are known gaps. Each one has an issue with a description of the problem, where to look in the code, and how to tell that it is done.
 
 - [#11](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/11) The datapath is not drawn as TikZ. `--datapath` needs netlistsvg, which writes an SVG file.
-- [#6](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/6) VHDL is not supported directly.
 - Conditions stop at the ports of a module: a label shows the name of the port, not what drives it in the parent module.
 - In the `column` layout a label can still touch an edge.
 - [#10](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10) The oldest Yosys and Python versions that work are not known.
