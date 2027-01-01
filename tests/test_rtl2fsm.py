@@ -622,6 +622,28 @@ def check_datapaths(test, design, what):
             "%s, module %s" % (what, name))
 
 
+class YosysErrors(unittest.TestCase):
+    def check_error(self, message):
+        with mock.patch.object(rtl2fsm, "yosys_once",
+                               side_effect=rtl2fsm.YosysError(message)), \
+                self.assertRaises(SystemExit) as caught:
+            rtl2fsm.run_yosys([design_path("bus_ctrl.v")], None, False,
+                              sys.executable)
+        return str(caught.exception)
+
+    def test_old_yosys(self):
+        message = ("ERROR: Command syntax error: Unknown option or option "
+                   "in arguments.\n> fsm_detect -ignore-self-reset\n"
+                   ">            ^")
+        error = self.check_error(message)
+        self.assertIn("Yosys 0.26 or later", error)
+        self.assertIn("-ignore-self-reset", error)
+
+    def test_other_yosys_error(self):
+        message = "ERROR: Unknown option\n> read_verilog -bad-option"
+        self.assertIn(message, self.check_error(message))
+
+
 @unittest.skipUnless(YOSYS, "Yosys is not installed")
 class WithYosys(unittest.TestCase):
     def test_datapath_of_loops_and_next_states(self):

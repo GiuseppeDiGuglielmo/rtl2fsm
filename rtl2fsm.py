@@ -250,6 +250,9 @@ def run_yosys(files, top, sv, yosys, states=(), strict=False):
         design, detect, extract = yosys_once(
             exe, yosys_script(files, top, sv, states))
     except YosysError as error:
+        if "Unknown option" in str(error) and DETECT in str(error):
+            fail("'%s' needs Yosys 0.26 or later; use --yosys to select "
+                 "a newer version" % DETECT)
         fail("Yosys failed:\n%s" % error)
 
     # what fsm_detect said about the registers that it did not take
