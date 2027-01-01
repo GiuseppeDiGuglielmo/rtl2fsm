@@ -1,0 +1,137 @@
+{
+  "creator": "Yosys 0.66 (git sha1 86f2ddebc, clang++ 11.0.1-2 -fPIC -O3)",
+  "modules": {
+    "pulse": {
+      "attributes": {
+        "top": "00000000000000000000000000000001"
+      },
+      "ports": {
+        "clk": {
+          "direction": "input",
+          "bits": [ 2 ]
+        },
+        "reset": {
+          "direction": "input",
+          "bits": [ 3 ]
+        },
+        "start": {
+          "direction": "input",
+          "bits": [ 4 ]
+        },
+        "done": {
+          "direction": "output",
+          "bits": [ 5 ]
+        }
+      },
+      "cells": {
+        "$fsm$\\state$9": {
+          "hide_name": 1,
+          "type": "$fsm",
+          "parameters": {
+            "ARST_POLARITY": "1",
+            "CLK_POLARITY": "1",
+            "CTRL_IN_WIDTH": "00000000000000000000000000000001",
+            "CTRL_OUT_WIDTH": "00000000000000000000000000000001",
+            "NAME": "\\state",
+            "STATE_BITS": "00000000000000000000000000000010",
+            "STATE_NUM": "00000000000000000000000000000011",
+            "STATE_NUM_LOG2": "00000000000000000000000000000010",
+            "STATE_RST": "00000000000000000000000000000000",
+            "STATE_TABLE": "011000",
+            "TRANS_NUM": "00000000000000000000000000000100",
+            "TRANS_TABLE": "10-01001-001001100000000"
+          },
+          "attributes": {
+            "fsm_encoding": "auto"
+          },
+          "port_directions": {
+            "ARST": "input",
+            "CLK": "input",
+            "CTRL_IN": "input",
+            "CTRL_OUT": "output"
+          },
+          "connections": {
+            "ARST": [ 3 ],
+            "CLK": [ 2 ],
+            "CTRL_IN": [ 4 ],
+            "CTRL_OUT": [ 6 ]
+          }
+        },
+        ":21": {
+          "hide_name": 0,
+          "type": "$mux",
+          "parameters": {
+            "WIDTH": "00000000000000000000000000000001"
+          },
+          "attributes": {
+          },
+          "port_directions": {
+            "A": "input",
+            "B": "input",
+            "S": "input",
+            "Y": "output"
+          },
+          "connections": {
+            "A": [ "0" ],
+            "B": [ "1" ],
+            "S": [ 6 ],
+            "Y": [ 5 ]
+          }
+        }
+      },
+      "netnames": {
+        "$auto$ghdl.cc:833:import_module$1": {
+          "hide_name": 1,
+          "bits": [ 7 ],
+          "attributes": {
+            "unused_bits": "0 "
+          }
+        },
+        "$auto$ghdl.cc:833:import_module$3": {
+          "hide_name": 1,
+          "bits": [ 8 ],
+          "attributes": {
+            "unused_bits": "0 "
+          }
+        },
+        "$auto$ghdl.cc:833:import_module$5": {
+          "hide_name": 1,
+          "bits": [ 9, 10 ],
+          "attributes": {
+            "unused_bits": "0 1"
+          }
+        },
+        "$auto$ghdl.cc:833:import_module$6": {
+          "hide_name": 1,
+          "bits": [ 6 ],
+          "attributes": {
+          }
+        },
+        "clk": {
+          "hide_name": 0,
+          "bits": [ 2 ],
+          "attributes": {
+          }
+        },
+        "done": {
+          "hide_name": 0,
+          "bits": [ 5 ],
+          "attributes": {
+          }
+        },
+        "reset": {
+          "hide_name": 0,
+          "bits": [ 3 ],
+          "attributes": {
+          }
+        },
+        "start": {
+          "hide_name": 0,
+          "bits": [ 4 ],
+          "attributes": {
+          }
+        }
+      }
+    }
+  }
+}
