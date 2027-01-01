@@ -103,11 +103,13 @@ pip install rtl2fsm
 
 This gives the last release. `pip install git+https://github.com/GiuseppeDiGuglielmo/rtl2fsm` gives the current state of this repository, with the changes listed as unreleased in [CHANGELOG.md](CHANGELOG.md).
 
-- **Python 3.10 or later** and **Yosys** are required.
+- **Python 3.10 or later** is required.
+- Reading Verilog or SystemVerilog requires **Yosys 0.26 or later** for
+  `fsm_detect -ignore-self-reset`. With `--json`, Yosys is not needed.
 - **Graphviz** is needed only for `--layout dot`, and to draw the files of `--format dot`.
 - **LaTeX with TikZ** compiles the pictures.
 
-It was developed with Python 3.12, Yosys 0.69 and TeX Live 2025, and the tests also pass with Yosys 0.33 and 0.52. The oldest versions that work are [not known yet](https://github.com/GiuseppeDiGuglielmo/rtl2fsm/issues/10).
+It was developed with Python 3.12, Yosys 0.69 and TeX Live 2025.
 
 ## Use
 
