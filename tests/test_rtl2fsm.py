@@ -549,6 +549,47 @@ class Pictures(unittest.TestCase):
 
 
 class Datapaths(unittest.TestCase):
+    def test_tikz_datapath(self):
+        for name, muxes, labels in [
+                ("gcd", 2, ["a", "b", "a_in", "b_in", "a > b", "a == b"]),
+                ("accum", 3, ["acc", "count", "history", "history sel",
+                              "{x[0], history[3:1]}"])]:
+            with self.subTest(name=name):
+                path = os.path.join(cases.NETLISTS, name + ".json")
+                code, out, err = run("--json", path, "--datapath",
+                                     "--format", "tikz", "--standalone")
+                self.assertEqual(code, 0, err)
+                self.assertIn(r"\begin{document}", out)
+                self.assertIn(r"\end{tikzpicture}", out)
+                for label in labels:
+                    self.assertIn(rtl2fsm.tex(label), out)
+                self.assertEqual(out.count("{mux}"), muxes)
+                self.assertEqual(out.count("{reg "), muxes)
+                self.assertEqual(out.count("{controller ("), 1)
+                # Two subtractors and two comparisons feed other cells
+                # directly in gcd. In accum both adders feed multiplexers.
+                wires = [line for line in out.splitlines()
+                         if line.startswith(r"\draw[->]") and
+                         "node" not in line]
+                drivers = 4 if name == "gcd" else 2
+                self.assertEqual(len(wires), muxes + drivers)
+                operator = "sub" if name == "gcd" else "add"
+                self.assertEqual(out.count("{%s}" % operator), 2)
+                if name == "gcd":
+                    self.assertIn("{gt}", out)
+                    self.assertIn("{eq}", out)
+
+    def test_datapath_format(self):
+        path = os.path.join(cases.NETLISTS, "gcd.json")
+        code, out, err = run("--json", path, "--datapath",
+                             "--format", "tikz")
+        self.assertEqual(code, 0, err)
+        self.assertIn(r"\begin{tikzpicture}", out)
+        self.assertNotIn(r"\begin{document}", out)
+        code, out, err = run("--json", path, "--datapath", "--format", "dot")
+        self.assertNotEqual(code, 0)
+        self.assertIn("--datapath", err)
+
     def test_same_dependencies(self):
         """What each register and output depends on is the same in the
         drawing and in the module it is made from."""

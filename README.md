@@ -89,6 +89,18 @@ npx netlistsvg gcd.json -o gcd.svg
 
 <img src="docs/gcd_datapath.png" width="480" alt="Schematic of the GCD circuit: the registers a and b, two subtractors, two comparators, two multiplexers and the controller">
 
+To draw the same datapath with TikZ, add `--format tikz`:
+
+```
+python3 rtl2fsm.py tests/designs/gcd.v --datapath --format tikz \
+    --standalone -o gcd.tex
+```
+
+Omit `--standalone` for a `tikzpicture` to include in a document that loads
+TikZ. Read the drawing from left to right. An operator that feeds one
+input is drawn beside it. Matching labels connect the feedback paths,
+shared signals and controller ports without long wires.
+
 The state machine and the logic around it are one box, the controller. For a register, `sel` chooses what it is loaded with and `en` says that it is loaded; the state diagram shows when. The multiplexers in front of a register are drawn as one. The clock is not drawn, unless there are several.
 
 One module is drawn. If several have a state machine, `--fsm` chooses one; if none has, it is the top module. Large modules give a picture that is correct but hard to read.

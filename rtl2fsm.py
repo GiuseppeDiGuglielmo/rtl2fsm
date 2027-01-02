@@ -3,7 +3,7 @@
 
 The script runs Yosys to find and extract the state machines of a design and
 writes one tikzpicture per machine. With --datapath it writes the registers
-and operators around the controller instead, for netlistsvg to draw.
+and operators around the controller instead, for netlistsvg or as TikZ.
 
     rtl2fsm.py ctrl.v                         picture on standard output
     rtl2fsm.py ctrl.v --standalone -o ctrl.tex
@@ -61,6 +61,7 @@ the labels do not fit, the long ones are numbered and listed below.
 """
 
 import argparse
+import collections
 import functools
 import itertools
 import json
@@ -3368,6 +3369,108 @@ class Datapath:
                 name += "'"
             self.inputs[name] = word
 
+    def tikz(self):
+        """Draw each register with the logic feeding it on its left.
+
+        Follow single-use words back to their drivers. Feedback, fan-out
+        and control signals use matching net labels instead of long wires.
+        """
+        cells = self.cells
+        inputs, outputs, drivers, labels = {}, {}, {}, {}
+        reads = collections.Counter()
+        for name, cell in cells.items():
+            inputs[name], outputs[name] = {}, {}
+            for port, bits in cell["connections"].items():
+                if cell["port_directions"][port] == "input":
+                    inputs[name][port] = bits
+                    reads.update(bits)
+                else:
+                    outputs[name][port] = bits
+                    if name == "$controller":
+                        labels[tuple(bits)] = port
+                    elif name in self.registers:
+                        labels[tuple(bits)] = cell["type"]
+                    elif bits:
+                        drivers[tuple(bits)] = name
+        for port in self.module.ports.values():
+            if port["direction"] == "output":
+                reads.update(self.drawn(port["bits"]))
+
+        def signal(bits):
+            word = tuple(bits)
+            if word not in labels:
+                text = self.module.word(bits)
+                if "?" in text:
+                    text = "net " + ",".join(map(str, reversed(bits)))
+                labels[word] = text
+            return tex(labels[word])
+
+        lines = [r"\begin{tikzpicture}[font=\sffamily\small,>=stealth,"
+                 r"every node/.style={inner sep=2pt}]"]
+        put = lines.append
+        drawn = set()
+        top = 0
+
+        def draw(name, x):
+            """Return the height of the output of a single-output cell."""
+            nonlocal top
+            drawn.add(name)
+            register = name in self.registers
+            kind = cells[name]["type"]
+            color = ("blue" if register else
+                     "violet" if name == "$controller" else
+                     "teal" if kind in MUXES or kind == "mux" else "black")
+            title = "reg " + kind if register else kind.lstrip("$")
+            left, right = x - 1.5, x + 1.5
+            start = top
+            top -= .75
+            ports = []
+            for port, bits in inputs[name].items():
+                source = drivers.get(tuple(bits))
+                if (source and source not in drawn and
+                        len(outputs[source]) == 1 and
+                        all(reads[b] == 1 for b in bits)):
+                    if not ports:
+                        top = start
+                    y = draw(source, x - 4.5)
+                    if not ports:
+                        start = y + .75
+                    put(rf"\draw[->] ({right-4.5},{y}) -- ({left},{y});")
+                else:
+                    y = top
+                    top -= .5
+                    put(rf"\draw[->] ({left-.5},{y}) node[left]"
+                        rf"{{{signal(bits)}}} -- ({left},{y});")
+                ports.append((port, y))
+            top = min(top, start - .75 - .5 * max(1, len(outputs[name])))
+            bottom = top + .25
+            put(rf"\draw[{color}!70,fill={color}!4] "
+                rf"({left},{bottom}) rectangle ({right},{start});")
+            put(rf"\fill[{color}!65!black] ({left},{start-.5}) "
+                rf"rectangle ({right},{start});")
+            put(rf"\node[white,font=\sffamily\bfseries\small] "
+                rf"at ({x},{start-.25}) {{{tex(title)}}};")
+            for port, y in ports:
+                put(rf"\node[right] at ({left},{y}) {{{tex(port)}}};")
+            mid = (start + bottom - .5) / 2
+            for i, (port, bits) in enumerate(outputs[name].items()):
+                y = mid + .5 * ((len(outputs[name]) - 1) / 2 - i)
+                if name != "$controller":
+                    put(rf"\node[left] at ({right},{y}) {{{tex(port)}}};")
+                if x == 0:
+                    put(rf"\draw[->] ({right},{y}) -- ({right+.5},{y}) "
+                        rf"node[right] {{{signal(bits)}}};")
+            top -= .25
+            return mid
+
+        for name in cells:
+            if name in self.registers or name == "$controller":
+                draw(name, 0)
+        for name in cells:
+            if name not in drawn:
+                draw(name, 0)
+        return "\n".join(lines + [r"\end{tikzpicture}", ""])
+
     def netlist(self):
         """The drawing as a JSON netlist for netlistsvg."""
         ports, read = {}, set()
@@ -3392,6 +3495,11 @@ class Datapath:
 
 
 # --------------------------------------------------------------------------
+
+def standalone(text, setup):
+    return ("\\documentclass[tikz, border=10pt]{standalone}\n" + setup +
+            "\n\\begin{document}\n\n" + text + "\n\\end{document}\n")
+
 
 def write(name, text):
     """Write to a file, or to the standard output without a name."""
@@ -3453,7 +3561,8 @@ def main():
                         help="write the registers, multiplexers and operators "
                              "of the module around its controller, as a JSON "
                              "netlist that netlistsvg draws, and not the "
-                             "state machine. --fsm chooses the module")
+                             "state machine. --fsm chooses the module. "
+                             "Use --format tikz for a TikZ schematic")
     parser.add_argument("--else", dest="otherwise", action="store_true",
                         help="label the transition with the longest "
                              "condition out of a state 'else', where the "
@@ -3478,7 +3587,7 @@ def main():
                              "centimetres to the right and up, and the "
                              "others around them. Only for the grid layout. "
                              "Verilog files go before this option")
-    parser.add_argument("--format", default="tikz",
+    parser.add_argument("--format",
                         choices=["tikz", "dot", "mermaid"],
                         help="tikz (default): TikZ pictures for LaTeX. dot: "
                              "Graphviz digraphs. mermaid: Mermaid state "
@@ -3499,6 +3608,11 @@ def main():
     parser.add_argument("-o", "--output", metavar="FILE",
                         help="output file (default: standard output)")
     args = parser.parse_args()
+    if args.datapath and args.format not in (None, "tikz"):
+        parser.error("--datapath supports only --format tikz or the "
+                     "default JSON netlist")
+    if not args.datapath and not args.format:
+        args.format = "tikz"
     if args.place and args.layout not in ("auto", "grid"):
         parser.error("--place needs the grid layout")
     places = dict(args.place)
@@ -3583,8 +3697,14 @@ def main():
                 fail("the netlist has no top module")
         (name, module), = modules.items()
         machines = [m for m in every if m.module.name == name]
-        write(args.output, json.dumps(Datapath(module, machines).netlist(),
-                                      indent=1) + "\n")
+        drawing = Datapath(module, machines)
+        if args.format == "tikz":
+            text = drawing.tikz()
+            if args.standalone:
+                text = standalone(text, "")
+        else:
+            text = json.dumps(drawing.netlist(), indent=1) + "\n"
+        write(args.output, text)
         return
 
     names = [name for m in machines for name in m.state_names()]
@@ -3635,8 +3755,7 @@ def main():
     if args.format != "tikz":
         pass
     elif args.standalone:
-        text = ("\\documentclass[tikz, border=10pt]{standalone}\n" + setup +
-                "\n\\begin{document}\n\n" + text + "\n\\end{document}\n")
+        text = standalone(text, setup)
     elif inline:
         text = ("% The pictures need \\usepackage{tikz} and the lines below, "
                 "once per document.\n" + setup + "\n" + text)
